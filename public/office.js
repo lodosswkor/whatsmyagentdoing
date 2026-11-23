@@ -532,7 +532,17 @@
       // false if the renderer gave up (3D load failure).
       this.ready = new Promise((ok) => (this.markReady = ok));
       this.framesShown = 0;
-      const loop = (t) => { if (this.dead) return; this.frame(t); this.raf = requestAnimationFrame(loop); };
+      // The floating window is transparent and always on top, so every frame
+      // also costs the OS compositor. On a 120Hz screen an uncapped loop kept
+      // ~1 CPU core busy for the page plus ~1 for WindowServer. 30fps is plenty
+      // for walking characters; movement uses real time (dt), so speed is unchanged.
+      const minGap = FLOATWIN ? 1000 / 30 - 2 : 0;
+      this.lastDrawn = -Infinity;
+      const loop = (t) => {
+        if (this.dead) return;
+        if (t - this.lastDrawn >= minGap) { this.lastDrawn = t; this.frame(t); }
+        this.raf = requestAnimationFrame(loop);
+      };
       this.raf = requestAnimationFrame(loop);
     }
 
