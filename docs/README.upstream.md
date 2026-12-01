@@ -1,4 +1,4 @@
-> 원본(Charonyuu/whatsmyagentdoing) README 사본입니다. 이 포크의 설명은 [../README.md](../README.md).
+> 원본(Charonyuu/whatsmyagentdoing) README 사본입니다. 이 포크의 설명은 [../README.md](../README.md) (English) · [../README.ko.md](../README.ko.md) (한국어).
 
 <img src="assets/logo.svg" width="64" height="64" alt="">
 

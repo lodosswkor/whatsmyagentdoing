@@ -50,7 +50,7 @@
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--ink); }
   body {
-    font: 14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "PingFang TC", "Noto Sans TC", sans-serif;
     padding: 24px 16px 64px;
   }
   .wrap { max-width: 1180px; margin: 0 auto; }
@@ -195,7 +195,10 @@
   body.full h1 { font-size: 15px; white-space: nowrap; }
   body.full .summary { margin-left: 0; flex-wrap: nowrap; }
   body.full .controls { width: auto; flex: 1; min-width: 0; padding: 0; border: 0; flex-wrap: wrap; row-gap: 6px; }
-  body.full #viewSeg, body.full .newver { display: none; }
+  body.full .newver { display: none; }
+  /* List view in the full page: the cards instead of the office (this fork brings it back). */
+  body.full.list-view #officeWrap, body.full.list-view .side, body.full.list-view .side-tab { display: none !important; }
+  body.full.list-view #main { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
   /* The panel floats over a full-width office; the office pans its view to keep
      the room clear of it (setInset), so the canvas never resizes during the slide. */
   body.full #officeWrap { position: relative; flex: 1; min-height: 0; }
@@ -516,9 +519,9 @@
         <div class="settings-panel today-panel" id="todayPanel"></div>
       </details>
       <details class="settings menu" id="officeMenu" hidden>
-        <summary class="btn" aria-controls="officePanel" title="사무실"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5V5.5l8-2.5v17.5M12 9h8v11.5M3 20.5h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg><span id="officeName"></span></summary>
+        <summary class="btn" aria-controls="officePanel" title="Office"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5V5.5l8-2.5v17.5M12 9h8v11.5M3 20.5h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg><span id="officeName"></span></summary>
         <div class="settings-panel list-panel" id="officePanel">
-          <div class="setting-label" id="officeLabel">사무실</div>
+          <div class="setting-label" id="officeLabel">Office</div>
           <div class="pick-list" id="officeList" role="listbox"></div>
         </div>
       </details>
@@ -547,7 +550,7 @@
             <label class="tog" id="notifyToggle"><span data-t="notify"></span><input type="checkbox" role="switch" id="notify"></label>
           </div>
           <p class="tog-note" id="notifyNote" data-t="notifyBlocked" hidden></p>
-          <button class="admin-open" id="adminOpen" hidden>상세설정 <span aria-hidden="true">›</span></button>
+          <button class="admin-open" id="adminOpen" hidden><span data-ko="상세설정" data-en="All settings">All settings</span> <span aria-hidden="true">›</span></button>
         </div>
       </details>
     </div>
@@ -591,12 +594,12 @@
 <!-- 상세설정: a full page for this computer's own settings (opened on this computer only). -->
 <div class="admin" id="admin" hidden role="dialog" aria-modal="true" aria-labelledby="adminTitle">
   <div class="admin-head">
-    <button class="icon-btn" id="adminClose" aria-label="닫기"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
-    <b id="adminTitle">상세설정</b><span class="admin-sub" id="adminSub"></span>
+    <button class="icon-btn" id="adminClose" aria-label="Close"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+    <b id="adminTitle" data-ko="상세설정" data-en="All settings">All settings</b><span class="admin-sub" id="adminSub"></span>
   </div>
   <div class="admin-body">
     <nav class="admin-nav" id="adminNav">
-      <a href="#adm-remote">원격 접속</a><a href="#adm-machines">다른 컴퓨터</a><a href="#adm-design">디자인 세트</a><a href="#adm-chars">캐릭터</a><a href="#adm-update">업데이트</a>
+      <a href="#adm-remote" data-ko="원격 접속" data-en="Remote access">Remote access</a><a href="#adm-machines" data-ko="다른 컴퓨터" data-en="Other computers">Other computers</a><a href="#adm-design" data-ko="디자인 세트" data-en="Design sets">Design sets</a><a href="#adm-chars" data-ko="캐릭터" data-en="Characters">Characters</a><a href="#adm-update" data-ko="업데이트" data-en="Updates">Updates</a>
     </nav>
     <section class="admin-sec" id="adm-remote"><div class="remote-box" id="remoteBox"></div><div class="remote-box" id="devicesBox" style="margin-top:16px"></div></section>
     <section class="admin-sec" id="adm-machines"><div class="remote-box" id="machinesBox"></div></section>
@@ -622,6 +625,8 @@ function chooseLang(serverGuess) {
   if (serverGuess && I18N[serverGuess]) return serverGuess;
   return i18nFromBrowser(navigator.languages || [navigator.language]) || 'en';
 }
+// This fork's own strings: Korean when the page is in Korean, English otherwise.
+const K = (ko, en) => (langCode === 'ko' ? ko : en);
 function applyLang(code) {
   if (code === langCode && L === I18N[code] && document.documentElement.dataset.localized) return;
   document.documentElement.dataset.localized = 'true';
@@ -635,6 +640,10 @@ function applyLang(code) {
   if (legend) legend.innerHTML = ['thinking', 'tool', 'typing', 'waiting', 'done', 'error']
     .map((k) => `<span data-s="${k}"><span class="dot" style="color:var(--s)"></span>${L[k]}</span>`).join('');
   if (typeof renderLangMenu === 'function') renderLangMenu();
+  // Static bits of this fork (data-ko / data-en).
+  document.querySelectorAll('[data-ko]').forEach((el) => { el.textContent = code === 'ko' ? el.dataset.ko : el.dataset.en; });
+  // (adminEl is defined further down; on the first call it doesn't exist yet.)
+  try { if (!adminEl.hidden) refreshAdmin(); } catch { /* not built yet */ }
   if (typeof office !== 'undefined' && office) office.offDutyLabel = L.wentHome;
   if (typeof syncControls === 'function') syncControls();
   if (typeof renderSceneSel === 'function') renderSceneSel();
@@ -698,7 +707,7 @@ if (FLOAT) document.body.classList.add('float');
   let keep = PIP ? '?pip=1' : FLOAT ? '?float=1' + (q.get('bare') === '1' ? '&bare=1' : '') : '';
   // A page pinned to one office keeps that in its address, so reloads stay in that room.
   for (const k of ['office', 'by']) if (q.has(k)) keep += `${keep ? '&' : '?'}${k}=${encodeURIComponent(q.get(k))}`;
-  if (location.search) history.replaceState(null, '', location.pathname + keep);
+  if (location.search) history.replaceState(null, '', location.pathname + keep + location.hash);
 }
 
 const state = {
@@ -818,7 +827,7 @@ function renderToday() {
     const by = t && t.byAgent ? Object.entries(t.byAgent).sort((a, b) => (b[1].tokens || 0) - (a[1].tokens || 0)) : [];
     el.innerHTML = t && t.turns ? `
       <div class="fs-main"><b>${t.turns}</b> ${esc(L.turnsL)} · <b>${fmtTokens(t.tokens)}</b> ${esc(L.tokensL)} · <b>${t.agents}</b> ${esc(L.agentsL)}</div>
-      ${by.map(([a, v]) => `<div class="fs-row">${agentLogo(a)}<span>${v.tokens == null ? `${v.chats}개 대화` : fmtTokens(v.tokens)}</span></div>`).join('')}` : '';
+      ${by.map(([a, v]) => `<div class="fs-row">${agentLogo(a)}<span>${v.tokens == null ? K(`${v.chats}개 대화`, `${v.chats} chats`) : fmtTokens(v.tokens)}</span></div>`).join('')}` : '';
     el.hidden = !(t && t.turns);
   }
   document.getElementById('todayTokens').textContent = t && t.tokens ? fmtTokens(t.tokens) : '';
@@ -832,14 +841,15 @@ function renderToday() {
       <div><b>${fmtTokens(t.tokens)}</b><span>${esc(L.tokensL)}</span></div>
       <div><b>${t.agents}</b><span>${esc(L.agentsL)}</span></div>
     </div>
-    ${agents.map(([a, v]) => `<div class="today-row">${agentLogo(a)}${esc(AGENT_NAME[a] || a)}<span class="n">${v.tokens == null ? `${v.chats}개 대화 · 토큰 —` : `${v.turns} ${esc(L.turnsL)} · ${fmtTokens(v.tokens)}`}</span></div>`).join('')}
+    ${agents.map(([a, v]) => `<div class="today-row">${agentLogo(a)}${esc(AGENT_NAME[a] || a)}<span class="n">${v.tokens == null ? K(`${v.chats}개 대화 · 토큰 —`, `${v.chats} chats · tokens —`) : `${v.turns} ${esc(L.turnsL)} · ${fmtTokens(v.tokens)}`}</span></div>`).join('')}
     ${projects.length ? `<div class="today-head">${esc(L.topProjects)}</div>` : ''}
     ${projects.map(([p, n]) => `<div class="today-row">${esc(p)}<span class="n">${n} ${esc(L.turnsL)}</span></div>`).join('')}
     <div class="today-note">${esc(L.summaryNote)}</div>`;
 }
 
 function card(s, now) {
-  const project = s.project || (s.cwd ? s.cwd : '—');
+  // Same name as in the office (agent / tab / role), not just the folder.
+  const project = nameOf(s) || s.project || (s.cwd ? s.cwd : '—');
   const title = s.title && s.title !== project ? `<div class="title" title="${esc(s.title)}">${esc(s.title)}</div>` : '';
   const act = s.activity ? `<span class="act" title="${esc(s.activity)}">${esc(s.activity)}</span>` : '';
   const showText = !s.subagent || ACTIVE.has(s.status);
@@ -868,13 +878,13 @@ function card(s, now) {
 // '' = everyone, OUTSIDE = sessions with no project (background helpers) or no cmux tab.
 const OUTSIDE = '__outside';
 // Another computer's sessions carry s.machine; their offices are named with it.
-const machineOf = (s) => (s.machine && s.machine.name) || state.data.machine || '이 컴퓨터';
+const machineOf = (s) => (s.machine && s.machine.name) || state.data.machine || K('이 컴퓨터', 'This computer');
 const officeOf = (s) => {
   if (state.officeBy === 'machine') return machineOf(s);
   const base = state.officeBy === 'terminal' ? (s.term && s.term.group) || null : (s.office && s.office.name) || null;
   return base && s.machine ? `${s.machine.name} · ${base}` : base;
 };
-const outsideName = () => state.officeBy === 'terminal' ? '터미널 그룹 밖' : '기타';
+const outsideName = () => state.officeBy === 'terminal' ? K('터미널 그룹 밖', 'Outside terminal groups') : K('기타', 'Other');
 const matchOffice = (s) => !state.office || (state.office === OUTSIDE ? !officeOf(s) : officeOf(s) === state.office);
 const matchAgent = (s) => matchOffice(s) && (!state.agents.length || state.agents.includes(s.agent));
 // One person per named agent in each office. Restarting an agent (or a new
@@ -921,7 +931,7 @@ function render() {
   document.title = (needs ? `(${needs}!) ` : working ? `(${working}) ` : '') + L.title;
 
   const main = document.getElementById('main');
-  const officeMode = state.view === 'office' || state.full;
+  const officeMode = state.view === 'office' || FLOAT;
   document.getElementById('officeWrap').style.display = officeMode ? '' : 'none';
   // The office decides who sits at a desk and who wanders around.
   const officeList = all;
@@ -1077,7 +1087,8 @@ showAgent.addEventListener('change', () => { state.showAgent = showAgent.checked
 
 const notifyBtn = document.getElementById('notify');
 function syncControls() {
-  const view = state.full ? 'office' : state.view;
+  const view = FLOAT ? 'office' : state.view;
+  document.body.classList.toggle('list-view', state.full && view === 'list');
   document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === state.view));
   document.querySelectorAll('#qualSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === state.quality));
   document.getElementById('qualSeg').style.display = view === 'office' ? '' : 'none';
@@ -1413,16 +1424,16 @@ function renderOffices() {
   menu.hidden = !names.length && !state.office;
   const hasGroups = state.data.sessions.some((s) => s.term && s.term.group);
   const hasMachines = state.data.sessions.some((s) => s.machine);
-  document.getElementById('officeLabel').textContent = hasGroups || hasMachines ? '나누는 기준' : '사무실';
+  document.getElementById('officeLabel').textContent = hasGroups || hasMachines ? K('나누는 기준', 'Split by') : K('사무실', 'Office');
   const row = (v, label, n) => `<button class="${state.office === v ? 'on' : ''}" data-office="${esc(v)}" role="option" aria-selected="${state.office === v}">` +
     `<span class="lbl">${esc(label)}</span><small>${n}</small>${CHECK}</button>`;
   const by = (v, label) => `<button class="${state.officeBy === v ? 'on' : ''}" data-office-by="${v}" role="option" aria-selected="${state.officeBy === v}"><span class="lbl">${label}</span>${CHECK}</button>`;
-  const html = (hasGroups || hasMachines ? `${by('folder', '📁 프로젝트 폴더로 나누기')}${hasGroups ? by('terminal', '🪟 터미널 그룹(cmux · tmux · herdr)으로 나누기') : ''}${hasMachines ? by('machine', '💻 컴퓨터별로 나누기') : ''}<div class="setting-label">사무실</div>` : '')
-    + row('', '전체', pool.length) + names.map((o) => row(o, o, count.get(o) || 0)).join('')
+  const html = (hasGroups || hasMachines ? `${by('folder', K('📁 프로젝트 폴더로 나누기', '📁 By project folder'))}${hasGroups ? by('terminal', K('🪟 터미널 그룹(cmux · tmux · herdr)으로 나누기', '🪟 By terminal group (cmux · tmux · herdr)')) : ''}${hasMachines ? by('machine', K('💻 컴퓨터별로 나누기', '💻 By computer')) : ''}<div class="setting-label">${K('사무실', 'Office')}</div>` : '')
+    + row('', K('전체', 'All'), pool.length) + names.map((o) => row(o, o, count.get(o) || 0)).join('')
     + (count.get(OUTSIDE) ? row(OUTSIDE, outsideName(), count.get(OUTSIDE)) : '');
   const box = document.getElementById('officeList');
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
-  document.getElementById('officeName').textContent = !state.office ? '전체' : state.office === OUTSIDE ? outsideName() : state.office;
+  document.getElementById('officeName').textContent = !state.office ? K('전체', 'All') : state.office === OUTSIDE ? outsideName() : state.office;
   menu.classList.toggle('active', !!state.office);
 }
 document.getElementById('officeList').addEventListener('click', (e) => {
@@ -1545,7 +1556,7 @@ function renderDetail(scrollDown) {
   const now = Date.now() - state.skew;
   const titleEl = document.getElementById('detailTitle');
   if (!titleEl.querySelector('input')) {
-    const th = `${agentLogo(s.agent)}<span class="dname">${esc(nameOf(s))}</span><button class="rename" data-rename="${esc(s.key)}" title="이름 바꾸기">✏️</button>`;
+    const th = `${agentLogo(s.agent)}<span class="dname">${esc(nameOf(s))}</span><button class="rename" data-rename="${esc(s.key)}" title="${K('이름 바꾸기', 'Rename')}">✏️</button>`;
     if (titleEl.dataset.html !== th) { titleEl.innerHTML = th; titleEl.dataset.html = th; }
   }
   // Fetch again whenever the agent logged something new.
@@ -1564,14 +1575,14 @@ function renderDetail(scrollDown) {
     <div class="dstatus" style="--s:${statusColor(s.status)}"><i></i><b>${esc(L[s.status] || s.status)}</b>${s.activity ? `<span class="act">${esc(s.activity)}</span>` : ''}${s.stuck ? `<span class="stuck">${esc(L.stuck(s.stuck))}</span>` : ''}</div>
     <dl class="dmeta">
       <dt>${esc(L.modelL)}</dt><dd>${esc(s.model || '—')}${s.subagent ? ` · ${esc(L.sub)}` : ''}</dd>
-      ${s.machine ? `<dt>컴퓨터</dt><dd>💻 ${esc(s.machine.name)}${s.machine.stale ? ' (응답 없음)' : ''}</dd>` : ''}
-      ${s.term && s.term.tab ? `<dt>${esc(s.term.kind || '터미널')}</dt><dd>${esc([s.term.group, s.term.tab].filter(Boolean).join(' › '))}</dd>` : ''}
+      ${s.machine ? `<dt>${K('컴퓨터', 'Computer')}</dt><dd>💻 ${esc(s.machine.name)}${s.machine.stale ? K(' (응답 없음)', ' (not answering)') : ''}</dd>` : ''}
+      ${s.term && s.term.tab ? `<dt>${esc(s.term.kind || K('터미널', 'Terminal'))}</dt><dd>${esc([s.term.group, s.term.tab].filter(Boolean).join(' › '))}</dd>` : ''}
       <dt>${esc(L.folderL)}</dt><dd class="mono" title="${esc(s.cwd || '')}">${esc(s.cwd || '—')}</dd>
       <dt>${esc(L.today)}</dt><dd>${s.today ? `${s.today.turns} ${esc(L.turnsL)} · ${fmtTokens(s.today.tokens)} ${esc(L.tokensL)}` : '—'}</dd>
       <dt></dt><dd data-time="${esc(s.key)}"></dd>
     </dl>
     ${contextBar(s.context)}
-    <div class="dactions">${resume ? `<button class="copy" data-copy="${esc(resume)}">${L.copy}</button>` : ''}${s.standby || s.machine ? '' : `<button class="copy hide-s" data-hide="${esc(s.key)}" title="지운 대화라면 사무실에서 빼요. 다시 대화하면 돌아와요.">사무실에서 빼기</button>`}</div>
+    <div class="dactions">${resume ? `<button class="copy" data-copy="${esc(resume)}">${L.copy}</button>` : ''}${s.standby || s.machine ? '' : `<button class="copy hide-s" data-hide="${esc(s.key)}" title="${K('지운 대화라면 사무실에서 빼요. 다시 대화하면 돌아와요.', 'For a deleted chat: take it out of the office. It comes back if the chat continues.')}">${K('사무실에서 빼기', 'Take out of office')}</button>`}</div>
     <div class="side-sec">${esc(L.recent)}</div>
     ${msgs}`;
   renderCompose(s);
@@ -1658,20 +1669,20 @@ async function renderRemote() {
   if (!r) return;
   remoteBox.hidden = false;
   const ts = r.tailscale || {};
-  let html = '<h4>원격 접속 (Tailscale)</h4>';
-  if (!ts.installed) html += '<p>Tailscale이 없어요. 설치하고 로그인한 뒤 다시 열어 주세요.</p>';
-  else if (r.enabled && ts.serving) html += `<p>Tailscale Serve(HTTPS)로 열려 있어요. tailnet 기기(VPN)에서만 접속돼요.</p>`;
-  else if (r.enabled && ts.direct) html += `<p>tailnet 기기(VPN)에서만 열려요. HTTPS 주소로 쓰려면 이 Mac 에서 <code>${esc(r.serveCommand)}</code> 를 한 번 실행하세요.</p>`;
+  let html = `<h4>${K('원격 접속 (Tailscale)', 'Remote access (Tailscale)')}</h4>`;
+  if (!ts.installed) html += `<p>${K('Tailscale이 없어요. 설치하고 로그인한 뒤 다시 열어 주세요.', 'Tailscale is not installed. Install it, sign in, then open this again.')}</p>`;
+  else if (r.enabled && ts.serving) html += `<p>${K('Tailscale Serve(HTTPS)로 열려 있어요. tailnet 기기(VPN)에서만 접속돼요.', 'Open through Tailscale Serve (HTTPS), for tailnet devices only.')}</p>`;
+  else if (r.enabled && ts.direct) html += `<p>${K('tailnet 기기(VPN)에서만 열려요. HTTPS 주소로 쓰려면 이 컴퓨터에서', 'Open to tailnet devices only. For an HTTPS address, run this once on this computer:')} <code>${esc(r.serveCommand)}</code></p>`;
   if (!r.enabled) {
-    html += '<p>원격 접속이 꺼져 있어요.</p><div class="row"><button class="primary" data-remote="enable">원격 접속 켜기</button></div>';
+    html += `<p>${K('원격 접속이 꺼져 있어요.', 'Remote access is off.')}</p><div class="row"><button class="primary" data-remote="enable">${K('원격 접속 켜기', 'Turn on remote access')}</button></div>`;
   } else if (!ts.host) {
-    html += '<p>Tailscale 주소를 찾지 못했어요. <code>tailscale status</code>를 확인해 주세요.</p>';
+    html += `<p>${K('Tailscale 주소를 찾지 못했어요.', 'Could not find the Tailscale address.')} <code>tailscale status</code></p>`;
   } else {
     const box = (kind, title, note) => `<div class="link"><b>${title}</b><p>${note}</p><canvas class="qr" data-qr="${kind}"></canvas>
-      <div class="row"><button data-copy-link="${kind}">링크 복사</button><button data-remote="rotate" data-kind="${kind}">새 링크로 바꾸기</button></div></div>`;
-    html += box('read', '원격 링크 (읽기 전용)', '다른 기기에서는 상태·대화 보기만 돼요. 메시지 보내기는 이 컴퓨터에서만 할 수 있어요.');
-    html += '<p>링크는 열쇠예요. 남에게 보내지 마세요. 새 링크로 바꾸면 이전 링크로 연결된 기기는 모두 끊겨요.</p>';
-    html += '<div class="row"><button data-remote="disable">원격 접속 끄기</button></div>';
+      <div class="row"><button data-copy-link="${kind}">${K('링크 복사', 'Copy link')}</button><button data-remote="rotate" data-kind="${kind}">${K('새 링크로 바꾸기', 'New link')}</button></div></div>`;
+    html += box('read', K('원격 링크 (읽기 전용)', 'Remote link (read-only)'), K('다른 기기에서는 상태·대화 보기만 돼요.', 'Other devices can only look at status and conversations.'));
+    html += `<p>${K('링크는 열쇠예요. 남에게 보내지 마세요. 새 링크로 바꾸면 이전 링크로 연결된 기기는 모두 끊겨요.', 'The link is a key: keep it to yourself. A new link cuts off every device on the old one.')}</p>`;
+    html += `<div class="row"><button data-remote="disable">${K('원격 접속 끄기', 'Turn off remote access')}</button></div>`;
   }
   remoteBox.innerHTML = html;
   remoteBox._links = r.links || {};
@@ -1687,6 +1698,7 @@ function openAdmin() {
   renderRemote(); renderDevices(); renderMachines(); renderDesign(); renderChars(); renderUpdateBox();
   if (location.hash !== '#settings') history.replaceState(null, '', `${location.pathname}${location.search}#settings`);
 }
+function refreshAdmin() { renderRemote(); renderDevices(); renderMachines(); renderDesign(); renderChars(); renderUpdateBox(); }
 function closeAdmin() {
   adminEl.hidden = true; document.body.classList.remove('admin-open');
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -1703,19 +1715,19 @@ const devicesBox = document.getElementById('devicesBox');
 async function renderDevices() {
   const r = await fetch('/api/devices').then((x) => x.json()).catch(() => null);
   if (!r) return;
-  const ago = (t) => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.round(m / 60)}시간 전`; };
-  const badge = { allowed: '✅ 허용', pending: '⏳ 허용 대기', blocked: '⛔ 차단' };
+  const ago = (t) => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? K('방금', 'just now') : m < 60 ? K(`${m}분 전`, `${m} min ago`) : K(`${Math.round(m / 60)}시간 전`, `${Math.round(m / 60)} h ago`); };
+  const badge = { allowed: K('✅ 허용', '✅ Allowed'), pending: K('⏳ 허용 대기', '⏳ Waiting for approval'), blocked: K('⛔ 차단', '⛔ Blocked') };
   const order = { pending: 0, allowed: 1, blocked: 2 };
   const rows = [...r.devices].sort((a, b) => order[a.status] - order[b.status] || (b.lastAt || 0) - (a.lastAt || 0)).map((d) => {
     const other = r.owner && d.login !== r.owner;
     return `<div class="link"><b>${esc(d.name)} <small style="color:var(--muted);font-weight:400">${esc(d.os || '')}</small></b>
-      <p>${badge[d.status] || esc(d.status)} · ${esc(d.login || '?')}${other ? ' (다른 계정)' : ''} · 마지막 접속 ${ago(d.lastAt)}</p>
-      <div class="row">${d.status !== 'allowed' && !other ? `<button class="primary" data-dev="${esc(d.id)}" data-st="allowed">허용</button>` : ''}${d.status !== 'blocked' ? `<button data-dev="${esc(d.id)}" data-st="blocked">차단</button>` : ''}<button data-dev="${esc(d.id)}" data-st="remove">목록에서 지우기</button></div></div>`;
+      <p>${badge[d.status] || esc(d.status)} · ${esc(d.login || '?')}${other ? K(' (다른 계정)', ' (another account)') : ''} · ${K('마지막 접속', 'last seen')} ${ago(d.lastAt)}</p>
+      <div class="row">${d.status !== 'allowed' && !other ? `<button class="primary" data-dev="${esc(d.id)}" data-st="allowed">${K('허용', 'Allow')}</button>` : ''}${d.status !== 'blocked' ? `<button data-dev="${esc(d.id)}" data-st="blocked">${K('차단', 'Block')}</button>` : ''}<button data-dev="${esc(d.id)}" data-st="remove">${K('목록에서 지우기', 'Remove')}</button></div></div>`;
   }).join('');
-  devicesBox.innerHTML = `<h4>허용 기기</h4>
-    <p>링크가 있어도 여기서 허용한 Tailscale 기기만 들어올 수 있어요${r.owner ? ` (내 계정: <code>${esc(r.owner)}</code>)` : ''}. 새 기기가 링크를 열면 '허용 대기'로 나타나요. 다른 계정의 기기는 허용할 수 없어요.</p>
-    ${rows || '<p>아직 접속을 시도한 기기가 없어요. 폰에서 링크를 한 번 열면 여기에 나타나요.</p>'}
-    <div class="row" style="margin-top:8px"><button data-dev-refresh>새로고침</button></div>`;
+  devicesBox.innerHTML = `<h4>${K('허용 기기', 'Allowed devices')}</h4>
+    <p>${K('링크가 있어도 여기서 허용한 Tailscale 기기만 들어올 수 있어요', 'Even with the link, only Tailscale devices you allow here get in')}${r.owner ? ` (${K('내 계정', 'your account')}: <code>${esc(r.owner)}</code>)` : ''}. ${K("새 기기가 링크를 열면 '허용 대기'로 나타나요. 다른 계정의 기기는 허용할 수 없어요.", 'A new device that opens the link shows up as waiting for approval. Devices of other accounts can never be allowed.')}</p>
+    ${rows || `<p>${K('아직 접속을 시도한 기기가 없어요. 폰에서 링크를 한 번 열면 여기에 나타나요.', 'No device has tried yet. Open the link once on your phone and it appears here.')}</p>`}
+    <div class="row" style="margin-top:8px"><button data-dev-refresh>${K('새로고침', 'Refresh')}</button></div>`;
 }
 devicesBox.addEventListener('click', async (e) => {
   if (e.target.closest('[data-dev-refresh]')) { renderDevices(); return; }
@@ -1729,19 +1741,19 @@ const updateBox = document.getElementById('updateBox');
 async function renderUpdateBox(note) {
   const v = await fetch('/api/version').then((x) => x.json()).catch(() => null);
   if (!v) return;
-  updateBox.innerHTML = `<h4>업데이트</h4>
-    <p>${v.fork ? `이 폴더의 git 브랜치 <code>${esc(v.branch || '')}</code> 를 따라가요. 지금 버전 <code>${esc(v.version)}</code>.` : `원본 저장소 기준이에요. 지금 v${esc(v.version)}, 최신 v${esc(v.latest || '?')}.`}</p>
-    <p>${v.updateAvailable ? `<b>새 커밋 ${v.fork ? v.behind : ''}개</b>${v.subject ? `: ${esc(v.subject)}` : ''}` : '최신 상태예요.'}</p>
-    <div class="row">${v.updateAvailable && v.canUpdate ? '<button class="primary" data-update-now>지금 업데이트 (git pull 후 재시작)</button>' : ''}<button data-update-check>다시 확인</button></div>
+  updateBox.innerHTML = `<h4>${K('업데이트', 'Updates')}</h4>
+    <p>${v.fork ? `${K('이 폴더의 git 브랜치를 따라가요', 'Follows this clone\'s git branch')} <code>${esc(v.branch || '')}</code> · ${K('지금 버전', 'version')} <code>${esc(v.version)}</code>` : `${K('원본 저장소 기준', 'Original repository')}: v${esc(v.version)} → v${esc(v.latest || '?')}`}</p>
+    <p>${v.updateAvailable ? `<b>${K(`새 커밋 ${v.fork ? v.behind : ''}개`, `${v.fork ? v.behind : ''} new commit(s)`)}</b>${v.subject ? `: ${esc(v.subject)}` : ''}` : K('최신 상태예요.', 'Up to date.')}</p>
+    <div class="row">${v.updateAvailable && v.canUpdate ? `<button class="primary" data-update-now>${K('지금 업데이트 (git pull 후 재시작)', 'Update now (git pull, then restart)')}</button>` : ''}<button data-update-check>${K('다시 확인', 'Check again')}</button></div>
     <p id="updMsg" ${note ? '' : 'hidden'}>${esc(note || '')}</p>`;
 }
 updateBox.addEventListener('click', async (e) => {
-  if (e.target.closest('[data-update-check]')) { renderUpdateBox('확인했어요.'); return; }
+  if (e.target.closest('[data-update-check]')) { renderUpdateBox(K('확인했어요.', 'Checked.')); return; }
   if (!e.target.closest('[data-update-now]')) return;
-  renderUpdateBox('받는 중… 끝나면 서버가 다시 시작되고 페이지가 새로고침돼요.');
+  renderUpdateBox(K('받는 중… 끝나면 서버가 다시 시작되고 페이지가 새로고침돼요.', 'Updating… the server restarts and this page reloads when done.'));
   const r = await fetch('/api/update', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'update' } }).catch(() => null);
   const d = r ? await r.json().catch(() => ({})) : {};
-  if (!r || !r.ok) { renderUpdateBox(`업데이트하지 못했어요: ${d.error || '서버에 닿지 않았어요'}`); return; }
+  if (!r || !r.ok) { renderUpdateBox(`${K('업데이트하지 못했어요', 'Update failed')}: ${d.error || K('서버에 닿지 않았어요', 'server not reachable')}`); return; }
   setTimeout(() => location.reload(), 4000);
 });
 
@@ -1752,15 +1764,18 @@ async function renderDesign(note) {
   const d = await fetch('/api/design').then((x) => x.json()).catch(() => null);
   if (!d) return;
   designBox.hidden = false;
+  const nm = (s) => (s.names ? s.names[langCode] || s.names.en : s.id === '2d:default' ? K('기본 오피스', 'Default office') : s.name);
+  const noteOf = (s) => (s.mode === '2d' ? (s.id === '2d:default' ? K('2D · 기본 캐릭터', '2D · built-in characters') : K(`2D · 캐릭터 ${s.count}명`, `2D · ${s.count} characters`))
+    : s.id === '3d:office' ? K('3D · 기본 사무실', '3D · built-in office') : K('3D 테마', '3D theme'));
   const card = (s) => `<button class="design-card${s.id === d.current ? ' on' : ''}" data-design="${esc(s.id)}">
       ${s.preview ? `<img src="${esc(s.preview)}" alt="">` : `<span class="ico">${esc(s.icon)}</span>`}
-      <b>${esc(s.name)}</b><small>${esc(s.note)}</small>${s.update ? `<small class="upd" data-scene-add="${esc(s.update)}">⬆ 새 버전 받기</small>` : ''}</button>`;
+      <b>${esc(nm(s))}</b><small>${esc(noteOf(s))}</small>${s.update ? `<small class="upd" data-scene-add="${esc(s.update)}">${K('⬆ 새 버전 받기', '⬆ Get new version')}</small>` : ''}</button>`;
   const add = (a) => `<button class="design-card add" data-scene-add="${esc(a.scene)}">${a.preview ? `<img src="${esc(a.preview)}" alt="">` : `<span class="ico">${esc(a.icon)}</span>`}
-      <b>${esc(a.name)}</b><small>3D 테마 · ${Math.round((a.size || 0) / 1024)} KB 받기</small></button>`;
-  designBox.innerHTML = `<h4>디자인 세트</h4>
-    <p>고르면 사무실이 그 모양으로 바뀌어요. 2D 세트는 아래 캐릭터에서 세트 이름을 붙여 추가하고, 3D 테마는 여기서 받아요. 3D 에는 직접 넣은 캐릭터가 나오지 않아요.</p>
+      <b>${esc(a.names ? a.names[langCode] || a.names.en : a.name)}</b><small>${K('3D 테마', '3D theme')} · ${K('받기', 'get')} ${Math.round((a.size || 0) / 1024)} KB</small></button>`;
+  designBox.innerHTML = `<h4>${K('디자인 세트', 'Design sets')}</h4>
+    <p>${K('고르면 사무실이 그 모양으로 바뀌어요. 2D 세트는 아래 캐릭터에서 세트 이름을 붙여 추가하고, 3D 테마는 여기서 받아요. 3D 에는 직접 넣은 캐릭터가 나오지 않아요.', 'Pick one and the office changes to it. Add 2D sets under Characters below (give them a set name); get 3D themes here. Your own characters only appear in 2D.')}</p>
     <div class="design-grid">${d.sets.map(card).join('')}</div>
-    ${d.addable.length ? `<p style="margin-top:10px">추가할 수 있는 3D 테마</p><div class="design-grid">${d.addable.map(add).join('')}</div>` : ''}
+    ${d.addable.length ? `<p style="margin-top:10px">${K('추가할 수 있는 3D 테마', '3D themes you can add')}</p><div class="design-grid">${d.addable.map(add).join('')}</div>` : ''}
     <p id="designMsg" ${note ? '' : 'hidden'}>${esc(note || '')}</p>`;
 }
 designBox.addEventListener('click', async (e) => {
@@ -1768,13 +1783,13 @@ designBox.addEventListener('click', async (e) => {
   const pick = addBtn ? null : e.target.closest('[data-design]');
   if (pick) {
     const r = await fetch('/api/design/select', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'design', 'content-type': 'application/json' }, body: JSON.stringify({ id: pick.dataset.design }) }).catch(() => null);
-    if (r && r.ok) location.reload(); else renderDesign('바꾸지 못했어요');
+    if (r && r.ok) location.reload(); else renderDesign(K('바꾸지 못했어요', 'Could not switch'));
     return;
   }
   if (addBtn) {
-    addBtn.disabled = true; (addBtn.querySelector('small') || addBtn).textContent = '받는 중…';
+    addBtn.disabled = true; (addBtn.querySelector('small') || addBtn).textContent = K('받는 중…', 'Downloading…');
     const r = await fetch(`/api/scenes/install?id=${encodeURIComponent(addBtn.dataset.sceneAdd)}`, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'install' } }).catch(() => null);
-    renderDesign(r && r.ok ? '받았어요. 위 목록에서 골라 주세요.' : '받지 못했어요. 인터넷 연결을 확인해 주세요.');
+    renderDesign(r && r.ok ? K('받았어요. 위 목록에서 골라 주세요.', 'Downloaded. Pick it above.') : K('받지 못했어요. 인터넷 연결을 확인해 주세요.', 'Download failed. Check the internet connection.'));
   }
 });
 
@@ -1787,44 +1802,44 @@ async function renderChars(note) {
   if (!c) return;
   charsBox.hidden = false;
   const sets = c.sheets.map((s, i) => `<div class="link char-set"><img src="/assets/chars/${encodeURIComponent(s.dir)}" alt="">
-    <div class="meta"><b>${esc(s.label || `세트 ${i + 1}`)}</b><p>캐릭터 ${s.rows}명</p><div class="row"><button data-char-remove="${i}">삭제</button></div></div></div>`).join('');
-  charsBox.innerHTML = `<h4>캐릭터</h4>
-    <p>${c.sheets.length ? (c.enabled ? '내 캐릭터를 쓰는 중이에요.' : '기본 캐릭터를 쓰는 중이에요.') : '등록한 캐릭터가 없어서 기본 캐릭터가 나와요.'}
-      시트는 4칸 × 캐릭터 수만큼 줄. 방향 시트는 정면·왼쪽·오른쪽·뒷모습, 걷기 시트는 왼쪽으로 걷는 4프레임이에요. 배경은 투명이나 흰색.</p>
+    <div class="meta"><b>${esc(s.label || K(`세트 ${i + 1}`, `Set ${i + 1}`))}</b><p>${K(`캐릭터 ${s.rows}명`, `${s.rows} characters`)}</p><div class="row"><button data-char-remove="${i}">${K('삭제', 'Delete')}</button></div></div></div>`).join('');
+  charsBox.innerHTML = `<h4>${K('캐릭터', 'Characters')}</h4>
+    <p>${c.sheets.length ? (c.enabled ? K('내 캐릭터를 쓰는 중이에요.', 'Using your characters.') : K('기본 캐릭터를 쓰는 중이에요.', 'Using the built-in characters.')) : K('등록한 캐릭터가 없어서 기본 캐릭터가 나와요.', 'No characters added yet, so the built-in ones appear.')}
+      ${K('시트는 4칸 × 캐릭터 수만큼 줄. 방향 시트는 정면·왼쪽·오른쪽·뒷모습, 걷기 시트는 왼쪽으로 걷는 4프레임이에요. 배경은 투명이나 흰색.', 'Sheets are 4 columns, one row per character. Directions: front, left, right, back. Walk: 4 frames walking left. Transparent or white background.')}</p>
     ${sets}
-    ${c.sheets.length ? `<div class="row" style="margin-top:8px"><button data-char-enabled="${c.enabled ? '0' : '1'}">${c.enabled ? '기본 캐릭터로 되돌리기' : '내 캐릭터 쓰기'}</button></div>` : ''}
-    <div class="link"><b>캐릭터 세트 추가</b>
-      <label class="f">방향 시트 (PNG/JPG/WebP)</label><input type="file" id="charDir" accept="image/png,image/jpeg,image/webp">
-      <label class="f">걷기 시트</label><input type="file" id="charWalk" accept="image/png,image/jpeg,image/webp">
-      <label class="f">캐릭터 수 (줄 수)</label><input type="number" id="charRows" min="1" max="20" value="3" style="width:70px">
-      <label class="f">세트 이름 (같은 이름끼리 한 디자인 세트가 돼요)</label><input id="charLabel" maxlength="30" placeholder="예: 치이카와" style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
+    ${c.sheets.length ? `<div class="row" style="margin-top:8px"><button data-char-enabled="${c.enabled ? '0' : '1'}">${c.enabled ? K('기본 캐릭터로 되돌리기', 'Back to built-in characters') : K('내 캐릭터 쓰기', 'Use my characters')}</button></div>` : ''}
+    <div class="link"><b>${K('캐릭터 세트 추가', 'Add a character set')}</b>
+      <label class="f">${K('방향 시트', 'Direction sheet')} (PNG/JPG/WebP)</label><input type="file" id="charDir" accept="image/png,image/jpeg,image/webp">
+      <label class="f">${K('걷기 시트', 'Walk sheet')}</label><input type="file" id="charWalk" accept="image/png,image/jpeg,image/webp">
+      <label class="f">${K('캐릭터 수 (줄 수)', 'Characters (rows)')}</label><input type="number" id="charRows" min="1" max="20" value="3" style="width:70px">
+      <label class="f">${K('세트 이름 (같은 이름끼리 한 디자인 세트가 돼요)', 'Set name (same name = one design set)')}</label><input id="charLabel" maxlength="30" placeholder="${K('예: 치이카와', 'e.g. Chiikawa')}" style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
       <p id="charMsg" ${note ? '' : 'hidden'}>${esc(note || '')}</p>
-      <div class="row" style="margin-top:6px"><button class="primary" data-char-add>추가</button></div></div>
-    <div class="row" style="margin-top:8px"><button data-char-reload>새로고침해서 적용</button></div>`;
+      <div class="row" style="margin-top:6px"><button class="primary" data-char-add>${K('추가', 'Add')}</button></div></div>
+    <div class="row" style="margin-top:8px"><button data-char-reload>${K('새로고침해서 적용', 'Reload to apply')}</button></div>`;
 }
 charsBox.addEventListener('keydown', (e) => e.stopPropagation());
 charsBox.addEventListener('click', async (e) => {
   const post = (url, body, type) => fetch(url, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'chars', ...(type ? { 'content-type': type } : {}) }, body })
-    .then(async (r) => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) })).catch(() => ({ ok: false, error: '서버에 닿지 않았어요' }));
+    .then(async (r) => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) })).catch(() => ({ ok: false, error: K('서버에 닿지 않았어요', 'server not reachable') }));
   if (e.target.closest('[data-char-reload]')) { location.reload(); return; }
   const rm = e.target.closest('[data-char-remove]');
   if (rm) {
-    if (!rm.dataset.armed) { rm.dataset.armed = '1'; rm.textContent = '한 번 더 누르면 삭제'; setTimeout(() => { delete rm.dataset.armed; rm.textContent = '삭제'; }, 3000); return; }
-    await post(`/api/chars/remove?i=${rm.dataset.charRemove}`); renderChars('삭제했어요. 새로고침하면 적용돼요.'); return;
+    if (!rm.dataset.armed) { rm.dataset.armed = '1'; rm.textContent = K('한 번 더 누르면 삭제', 'Tap again to delete'); setTimeout(() => { delete rm.dataset.armed; rm.textContent = K('삭제', 'Delete'); }, 3000); return; }
+    await post(`/api/chars/remove?i=${rm.dataset.charRemove}`); renderChars(K('삭제했어요. 새로고침하면 적용돼요.', 'Deleted. Reload to apply.')); return;
   }
   const en = e.target.closest('[data-char-enabled]');
-  if (en) { await post(`/api/chars/enabled?on=${en.dataset.charEnabled}`); renderChars('바꿨어요. 새로고침하면 적용돼요.'); return; }
+  if (en) { await post(`/api/chars/enabled?on=${en.dataset.charEnabled}`); renderChars(K('바꿨어요. 새로고침하면 적용돼요.', 'Changed. Reload to apply.')); return; }
   if (!e.target.closest('[data-char-add]')) return;
   const msg = document.getElementById('charMsg');
   const say = (t) => { msg.textContent = t; msg.hidden = false; };
   const dir = document.getElementById('charDir').files[0], walk = document.getElementById('charWalk').files[0];
-  if (!dir || !walk) { say('방향 시트와 걷기 시트를 모두 골라 주세요.'); return; }
-  say('올리는 중…');
+  if (!dir || !walk) { say(K('방향 시트와 걷기 시트를 모두 골라 주세요.', 'Pick both a direction sheet and a walk sheet.')); return; }
+  say(K('올리는 중…', 'Uploading…'));
   const a = await post('/api/chars/image', dir, dir.type), b = a.ok ? await post('/api/chars/image', walk, walk.type) : a;
-  if (!a.ok || !b.ok) { say(`못 올렸어요: ${(a.ok ? b : a).error || ''}`); return; }
+  if (!a.ok || !b.ok) { say(`${K('못 올렸어요', 'Upload failed')}: ${(a.ok ? b : a).error || ''}`); return; }
   const r = await post('/api/chars/add', JSON.stringify({ dir: a.name, walk: b.name, rows: Number(document.getElementById('charRows').value), label: document.getElementById('charLabel').value.trim() }), 'application/json');
-  if (!r.ok) { say(`못 추가했어요: ${r.error || ''}`); return; }
-  renderChars('추가했어요. 새로고침하면 사무실에 나와요.');
+  if (!r.ok) { say(`${K('못 추가했어요', 'Could not add')}: ${r.error || ''}`); return; }
+  renderChars(K('추가했어요. 새로고침하면 사무실에 나와요.', 'Added. Reload to see them in the office.'));
 });
 
 // Settings → 컴퓨터: other computers shown in this office (this Mac only).
@@ -1834,18 +1849,18 @@ async function renderMachines() {
   const r = await fetch('/api/machines').then((x) => x.json()).catch(() => null);
   if (!r) return;
   machinesBox.hidden = false;
-  const ago = (t) => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '방금' : `${m}분 전`; };
+  const ago = (t) => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? K('방금', 'just now') : K(`${m}분 전`, `${m} min ago`); };
   const rows = r.machines.map((m) => `<div class="link"><b>💻 ${esc(m.name)} ${m.ok ? '🟢' : '🔴'}</b>
-      <p>${m.ok ? `에이전트 ${m.count}명 · 보기 전용 · ${ago(m.at)}` : `연결 안 됨: ${esc(m.error || '확인 중')}`}<br><code>${esc(m.url)}</code></p>
-      <div class="row"><button data-machine-remove="${esc(m.id)}">빼기</button></div></div>`).join('');
-  machinesBox.innerHTML = `<h4>다른 컴퓨터 (이 컴퓨터: ${esc(r.self)})</h4>
-    <p>다른 컴퓨터의 설정 → 원격 접속에서 링크를 복사해 넣으면 이 화면에 함께 보여요. 보기만 돼요. 메시지는 각 컴퓨터에서 보내요.</p>
+      <p>${m.ok ? K(`에이전트 ${m.count}명 · 보기 전용 · ${ago(m.at)}`, `${m.count} agents · view only · ${ago(m.at)}`) : `${K('연결 안 됨', 'Not connected')}: ${esc(m.error || K('확인 중', 'checking'))}`}<br><code>${esc(m.url)}</code></p>
+      <div class="row"><button data-machine-remove="${esc(m.id)}">${K('빼기', 'Remove')}</button></div></div>`).join('');
+  machinesBox.innerHTML = `<h4>${K('다른 컴퓨터', 'Other computers')} (${K('이 컴퓨터', 'this computer')}: ${esc(r.self)})</h4>
+    <p>${K('다른 컴퓨터의 상세설정 → 원격 접속에서 링크를 복사해 넣으면 이 화면에 함께 보여요. 보기만 돼요. 그 컴퓨터의 허용 기기에서 이 컴퓨터를 허용해야 연결돼요.', "Paste a link copied from another computer's All settings → Remote access and its agents show up here, view only. Allow this computer in that computer's Allowed devices to connect.")}</p>
     ${rows}
-    <div class="link"><b>컴퓨터 추가</b>
-      <input id="machineName" placeholder="이름 (예: 집 Mac)" maxlength="30" style="width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
+    <div class="link"><b>${K('컴퓨터 추가', 'Add a computer')}</b>
+      <input id="machineName" placeholder="${K('이름 (예: 집 Mac)', 'Name (e.g. Home Mac)')}" maxlength="30" style="width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
       <input id="machineLink" placeholder="https://….ts.net/?token=…" style="width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
       <p id="machineErr" style="color:#c0392b" hidden></p>
-      <div class="row"><button class="primary" data-machine-add>추가</button></div></div>`;
+      <div class="row"><button class="primary" data-machine-add>${K('추가', 'Add')}</button></div></div>`;
 }
 machinesBox.addEventListener('keydown', (e) => e.stopPropagation());
 machinesBox.addEventListener('click', async (e) => {
@@ -1857,15 +1872,15 @@ machinesBox.addEventListener('click', async (e) => {
   if (!e.target.closest('[data-machine-add]')) return;
   const name = document.getElementById('machineName').value, link = document.getElementById('machineLink').value;
   const r = await fetch('/api/machines/add', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'machines', 'content-type': 'application/json' }, body: JSON.stringify({ name, link }) }).catch(() => null);
-  const d = r ? await r.json().catch(() => ({})) : { error: '서버에 닿지 않았어요' };
-  if (!r || !r.ok) { const el = document.getElementById('machineErr'); el.textContent = d.error || '추가하지 못했어요'; el.hidden = false; return; }
+  const d = r ? await r.json().catch(() => ({})) : { error: K('서버에 닿지 않았어요', 'server not reachable') };
+  if (!r || !r.ok) { const el = document.getElementById('machineErr'); el.textContent = d.error || K('추가하지 못했어요', 'Could not add'); el.hidden = false; return; }
   setTimeout(renderMachines, 1500); renderMachines();
 });
 remoteBox.addEventListener('click', async (e) => {
   const copy = e.target.closest('[data-copy-link]');
   if (copy) {
     const l = remoteBox._links?.[copy.dataset.copyLink];
-    if (l) { await navigator.clipboard.writeText(l).catch(() => {}); copy.textContent = '복사했어요'; setTimeout(() => (copy.textContent = '링크 복사'), 1400); }
+    if (l) { await navigator.clipboard.writeText(l).catch(() => {}); copy.textContent = K('복사했어요', 'Copied'); setTimeout(() => (copy.textContent = K('링크 복사', 'Copy link')), 1400); }
     return;
   }
   const b = e.target.closest('[data-remote]'); if (!b) return;
@@ -1878,8 +1893,8 @@ remoteBox.addEventListener('click', async (e) => {
 // Two taps instead of a browser dialog: the first arms the button, the second rotates.
 function confirmRotate(b) {
   if (b.dataset.armed) return true;
-  b.dataset.armed = '1'; b.textContent = '한 번 더 누르면 바뀌어요';
-  setTimeout(() => { delete b.dataset.armed; b.textContent = '새 링크로 바꾸기'; }, 3000);
+  b.dataset.armed = '1'; b.textContent = K('한 번 더 누르면 바뀌어요', 'Tap again to replace');
+  setTimeout(() => { delete b.dataset.armed; b.textContent = K('새 링크로 바꾸기', 'New link'); }, 3000);
   return false;
 }
 
@@ -1915,7 +1930,7 @@ document.addEventListener('click', (e) => {
   const span = t.querySelector('.dname');
   const inp = document.createElement('input');
   inp.value = s.renamed ? s.project : '';
-  inp.placeholder = s.folder || s.project || '이름';
+  inp.placeholder = s.folder || s.project || K('이름', 'Name');
   inp.maxLength = 40;
   span.replaceWith(inp); b.remove();
   inp.focus(); inp.select();

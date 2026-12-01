@@ -394,7 +394,7 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
           res.end(JSON.stringify({ ok: false, error: d.message }));
         } else {
           res.writeHead(d.status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-          res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>접속 대기</title><body style="font-family:system-ui;padding:32px;line-height:1.6;color:#4a3428;background:#faf6f0"><h2>🔒 아직 들어올 수 없어요</h2><p>${String(d.message).replace(/[<>&]/g, '')}</p><p>허용한 뒤 이 페이지를 새로고침하세요.</p></body>`);
+          res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Waiting</title><body style="font-family:system-ui;padding:32px;line-height:1.6;color:#4a3428;background:#faf6f0"><h2>🔒 아직 들어올 수 없어요 · Not allowed yet</h2>${String(d.message).replace(/[<>&]/g, '').split(' / ').map((t) => `<p>${t}</p>`).join('')}<p>허용한 뒤 이 페이지를 새로고침하세요. · Reload this page after allowing it.</p></body>`);
         }
         return;
       }

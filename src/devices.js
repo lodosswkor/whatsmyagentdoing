@@ -89,7 +89,7 @@ class Devices {
   async check(req) {
     const ip = peerIp(req);
     const who = ip ? await this.who(ip) : null;
-    if (!who || !who.id) return { ok: false, status: 403, message: 'Tailscale 기기에서만 열 수 있어요.' };
+    if (!who || !who.id) return { ok: false, status: 403, message: 'Tailscale 기기에서만 열 수 있어요. / Only Tailscale devices can open this.' };
     this.owner ||= await this.ownerFn();
     let d = this.list.find((x) => x.id === who.id);
     if (!d) {
@@ -101,8 +101,8 @@ class Devices {
     this.save();
     if (d.status === 'allowed' && (!this.owner || d.login === this.owner)) return { ok: true, device: d };
     const message = d.status === 'pending'
-      ? `이 기기(${d.name})는 아직 허용되지 않았어요. 대시보드가 도는 컴퓨터의 상세설정 → 원격 접속 → 허용 기기에서 허용을 눌러 주세요.`
-      : `이 기기(${d.name})는 접속이 막혀 있어요.`;
+      ? `이 기기(${d.name})는 아직 허용되지 않았어요. 대시보드가 도는 컴퓨터의 상세설정 → 원격 접속 → 허용 기기에서 허용을 눌러 주세요. / This device (${d.name}) is not allowed yet: on the computer running the dashboard, open All settings → Remote access → Allowed devices and press Allow.`
+      : `이 기기(${d.name})는 접속이 막혀 있어요. / This device (${d.name}) is blocked.`;
     return { ok: false, status: 403, message, device: d };
   }
 

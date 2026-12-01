@@ -42,13 +42,13 @@ function list() {
   const art = (id) => (fs.existsSync(path.join(__dirname, '..', 'assets', 'scene-icons', `${id}.png`)) ? `/assets/scene-icons/${id}.png` : undefined);
   const newer = (s) => { const c = cat.find((x) => x.id === s.id); return !!c && Number(c.version) > Number(s.version || 0); };
   const sets = [
-    ...groups.map((g) => ({ id: `2d:${g.label}`, mode: '2d', name: g.label, icon: '🧸', note: `2D · 캐릭터 ${g.count}명`, preview: `/assets/chars/${encodeURIComponent(g.preview)}` })),
+    ...groups.map((g) => ({ id: `2d:${g.label}`, mode: '2d', name: g.label, count: g.count, icon: '🧸', note: `2D · 캐릭터 ${g.count}명`, preview: `/assets/chars/${encodeURIComponent(g.preview)}` })),
     { id: '2d:default', mode: '2d', name: '기본 오피스', icon: '🐣', note: '2D · 기본 캐릭터' },
     { id: '3d:office', mode: '3d', name: 'Office 3D', icon: '🏢', note: '3D · 기본 사무실', preview: art('office') },
-    ...have.map((s) => ({ id: `3d:${s.id}`, mode: '3d', name: name(s.name) || s.id, icon: s.icon || icon(s.id), note: '3D 테마', preview: art(s.id), update: newer(s) ? s.id : undefined })),
+    ...have.map((s) => ({ id: `3d:${s.id}`, mode: '3d', name: name(s.name) || s.id, names: typeof s.name === 'object' ? s.name : undefined, icon: s.icon || icon(s.id), note: '3D 테마', preview: art(s.id), update: newer(s) ? s.id : undefined })),
   ];
   const addable = cat.filter((s) => !have.some((h) => h.id === s.id))
-    .map((s) => ({ scene: s.id, name: name(s.name), icon: s.icon || '🗺️', size: s.size, preview: art(s.id) }));
+    .map((s) => ({ scene: s.id, name: name(s.name), names: typeof s.name === 'object' ? s.name : undefined, icon: s.icon || '🗺️', size: s.size, preview: art(s.id) }));
   return { current: current(sets).id, sets, addable };
 }
 
