@@ -292,6 +292,11 @@
   @media (max-width: 359px) { body.full #sceneName { display: none; } }
   /* Settings → remote access (this Mac only): links and QR codes for a phone on the tailnet. */
   body.read-only .rename, body.read-only .hide-s { display: none; }
+  .char-set { display: flex; gap: 10px; align-items: center; }
+  .char-set img { width: 84px; height: 84px; object-fit: contain; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .char-set .meta { flex: 1; min-width: 0; }
+  .remote-box input[type=file] { font-size: 12px; max-width: 100%; }
+  .remote-box label.f { display: block; margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
   .remote-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
   .remote-box h4 { margin: 0 0 6px; font-size: 13.5px; }
   .remote-box p { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
@@ -518,6 +523,7 @@
           <p class="tog-note" id="notifyNote" data-t="notifyBlocked" hidden></p>
           <div class="remote-box" id="remoteBox" hidden></div>
           <div class="remote-box" id="machinesBox" hidden></div>
+          <div class="remote-box" id="charsBox" hidden></div>
         </div>
       </details>
     </div>
@@ -1620,7 +1626,56 @@ async function renderRemote() {
   remoteBox._links = r.links || {};
   for (const c of remoteBox.querySelectorAll('[data-qr]')) { const l = remoteBox._links[c.dataset.qr]; if (l) drawQr(c, l); else c.remove(); }
 }
-document.getElementById('settingsMenu').addEventListener('toggle', (e) => { if (e.currentTarget.open) { renderRemote(); renderMachines(); } });
+document.getElementById('settingsMenu').addEventListener('toggle', (e) => { if (e.currentTarget.open) { renderRemote(); renderMachines(); renderChars(); } });
+
+// Settings → 캐릭터 (this computer only): character sheets in assets/chars/.
+// Sheets: 4 columns x N rows. Directions: front, left, right, back. Walk: 4 frames toward the left.
+const charsBox = document.getElementById('charsBox');
+async function renderChars(note) {
+  if (state.me?.role !== 'local') { charsBox.hidden = true; return; }
+  const c = await fetch('/api/chars').then((x) => x.json()).catch(() => null);
+  if (!c) return;
+  charsBox.hidden = false;
+  const sets = c.sheets.map((s, i) => `<div class="link char-set"><img src="/assets/chars/${encodeURIComponent(s.dir)}" alt="">
+    <div class="meta"><b>${esc(s.label || `세트 ${i + 1}`)}</b><p>캐릭터 ${s.rows}명</p><div class="row"><button data-char-remove="${i}">삭제</button></div></div></div>`).join('');
+  charsBox.innerHTML = `<h4>캐릭터</h4>
+    <p>${c.sheets.length ? (c.enabled ? '내 캐릭터를 쓰는 중이에요.' : '기본 캐릭터를 쓰는 중이에요.') : '등록한 캐릭터가 없어서 기본 캐릭터가 나와요.'}
+      시트는 4칸 × 캐릭터 수만큼 줄. 방향 시트는 정면·왼쪽·오른쪽·뒷모습, 걷기 시트는 왼쪽으로 걷는 4프레임이에요. 배경은 투명이나 흰색.</p>
+    ${sets}
+    ${c.sheets.length ? `<div class="row" style="margin-top:8px"><button data-char-enabled="${c.enabled ? '0' : '1'}">${c.enabled ? '기본 캐릭터로 되돌리기' : '내 캐릭터 쓰기'}</button></div>` : ''}
+    <div class="link"><b>캐릭터 세트 추가</b>
+      <label class="f">방향 시트 (PNG/JPG/WebP)</label><input type="file" id="charDir" accept="image/png,image/jpeg,image/webp">
+      <label class="f">걷기 시트</label><input type="file" id="charWalk" accept="image/png,image/jpeg,image/webp">
+      <label class="f">캐릭터 수 (줄 수)</label><input type="number" id="charRows" min="1" max="20" value="3" style="width:70px">
+      <label class="f">이름 (선택)</label><input id="charLabel" maxlength="30" placeholder="예: 치이카와" style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
+      <p id="charMsg" ${note ? '' : 'hidden'}>${esc(note || '')}</p>
+      <div class="row" style="margin-top:6px"><button class="primary" data-char-add>추가</button></div></div>
+    <div class="row" style="margin-top:8px"><button data-char-reload>새로고침해서 적용</button></div>`;
+}
+charsBox.addEventListener('keydown', (e) => e.stopPropagation());
+charsBox.addEventListener('click', async (e) => {
+  const post = (url, body, type) => fetch(url, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'chars', ...(type ? { 'content-type': type } : {}) }, body })
+    .then(async (r) => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) })).catch(() => ({ ok: false, error: '서버에 닿지 않았어요' }));
+  if (e.target.closest('[data-char-reload]')) { location.reload(); return; }
+  const rm = e.target.closest('[data-char-remove]');
+  if (rm) {
+    if (!rm.dataset.armed) { rm.dataset.armed = '1'; rm.textContent = '한 번 더 누르면 삭제'; setTimeout(() => { delete rm.dataset.armed; rm.textContent = '삭제'; }, 3000); return; }
+    await post(`/api/chars/remove?i=${rm.dataset.charRemove}`); renderChars('삭제했어요. 새로고침하면 적용돼요.'); return;
+  }
+  const en = e.target.closest('[data-char-enabled]');
+  if (en) { await post(`/api/chars/enabled?on=${en.dataset.charEnabled}`); renderChars('바꿨어요. 새로고침하면 적용돼요.'); return; }
+  if (!e.target.closest('[data-char-add]')) return;
+  const msg = document.getElementById('charMsg');
+  const say = (t) => { msg.textContent = t; msg.hidden = false; };
+  const dir = document.getElementById('charDir').files[0], walk = document.getElementById('charWalk').files[0];
+  if (!dir || !walk) { say('방향 시트와 걷기 시트를 모두 골라 주세요.'); return; }
+  say('올리는 중…');
+  const a = await post('/api/chars/image', dir, dir.type), b = a.ok ? await post('/api/chars/image', walk, walk.type) : a;
+  if (!a.ok || !b.ok) { say(`못 올렸어요: ${(a.ok ? b : a).error || ''}`); return; }
+  const r = await post('/api/chars/add', JSON.stringify({ dir: a.name, walk: b.name, rows: Number(document.getElementById('charRows').value), label: document.getElementById('charLabel').value.trim() }), 'application/json');
+  if (!r.ok) { say(`못 추가했어요: ${r.error || ''}`); return; }
+  renderChars('추가했어요. 새로고침하면 사무실에 나와요.');
+});
 
 // Settings → 컴퓨터: other computers shown in this office (this Mac only).
 const machinesBox = document.getElementById('machinesBox');

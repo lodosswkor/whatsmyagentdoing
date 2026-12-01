@@ -53,6 +53,7 @@
     "test:clients": "node --test tests/clients.cjs",
     "test:ui:clients": "node tests/ui-clients.cjs",
     "test:terminals": "node --test tests/terminals.cjs",
-    "test:machines": "node --test tests/machines.cjs"
+    "test:machines": "node --test tests/machines.cjs",
+    "test:chars": "node --test tests/chars.cjs"
   }
 }

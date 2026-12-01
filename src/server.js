@@ -13,7 +13,7 @@ const STATIC = {
   '/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'],
   '/popout.js': ['popout.js', 'text/javascript; charset=utf-8'],
 };
-const TYPES = { '.js': 'text/javascript; charset=utf-8', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const TYPES = { '.js': 'text/javascript; charset=utf-8', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp' };
 // 3D models, served as-is (3D view only).
 const MOUNTS = { '/assets/': path.join(__dirname, '..', 'assets') };
 const scenes = require('./scenes');
@@ -44,7 +44,7 @@ function projectOf(cwd) {
   projectCache.set(cwd, r);
   return r;
 }
-const LOCAL_ONLY = new Set(['/api/machines', '/api/machines/add', '/api/machines/remove', '/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
+const LOCAL_ONLY = new Set(['/api/chars', '/api/chars/image', '/api/chars/add', '/api/chars/remove', '/api/chars/enabled', '/api/machines', '/api/machines/add', '/api/machines/remove', '/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
 
 // The tailnet name of this machine (for the access links) and whether
 // `tailscale serve` already forwards to our port.
@@ -89,6 +89,20 @@ function tailscaleInfo(port) {
     try { host = String(JSON.parse(st).Self.DNSName || '').replace(/\.$/, '') || null; } catch { /* no tailscale */ }
     const serving = !!serve && new RegExp(`(127\\.0\\.0\\.1|localhost):${port}\\b`).test(serve);
     return { installed: st != null, host, serving };
+  });
+}
+
+const chars = require('./chars');
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const parts = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(Object.assign(new Error('이미지가 너무 커요'), { status: 413 })); req.destroy(); return; }
+      parts.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(parts)));
+    req.on('error', reject);
   });
 }
 
@@ -511,6 +525,18 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
         res.writeHead(e.status || 502, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
       });
+    } else if (url.pathname.startsWith('/api/chars')) {
+      // Settings → 캐릭터 (this computer only): your own character sheets.
+      const ok = (d) => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(d)); };
+      const fail = (e) => { res.writeHead(e.status || 400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: String(e.message || e) })); };
+      if (url.pathname === '/api/chars' && req.method === 'GET') { ok(chars.read()); return; }
+      if (req.method !== 'POST' || req.headers['x-whatsmyagentdoing'] !== 'chars') { res.writeHead(403).end(); return; }
+      const run = (fn) => Promise.resolve().then(fn).then((d) => ok({ ok: true, ...d }), fail);
+      if (url.pathname === '/api/chars/image') run(async () => ({ name: chars.saveImage(await readBody(req, chars.MAX_BYTES + 1)) }));
+      else if (url.pathname === '/api/chars/add') run(async () => chars.addSet(await readJson(req, 4096)));
+      else if (url.pathname === '/api/chars/remove') run(() => chars.removeSet(url.searchParams.get('i')));
+      else if (url.pathname === '/api/chars/enabled') run(() => chars.setEnabled(url.searchParams.get('on') === '1'));
+      else res.writeHead(404).end();
     } else if (url.pathname === '/api/machines') {
       // Settings → 컴퓨터 (this Mac only). Never includes the stored links.
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });

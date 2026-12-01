@@ -107,6 +107,9 @@ async function remoteScenario() {
   assert.deepEqual(relayed, [['m:home:claude:h1', 'hi home']]);
   // Adding or listing computers (their links) is for this machine only.
   assert.equal((await request('/api/machines', phone, { headers: cookie })).status, 403);
+  // So is changing the characters.
+  assert.equal((await request('/api/chars', phone, { headers: cookie })).status, 403);
+  assert.equal((await request('/api/chars/image', phone, { method: 'POST', headers: { ...cookie, 'x-whatsmyagentdoing': 'chars' } })).status, 403);
   assert.equal((await request('/api/machines/add', phone, { method: 'POST', headers: { ...cookie, 'x-whatsmyagentdoing': 'machines' } })).status, 403);
   // A read-only link sees everything and changes nothing.
   const ro = { cookie: `wmad_token=${READ}` };
