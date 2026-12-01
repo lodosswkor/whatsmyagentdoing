@@ -42,7 +42,27 @@ function projectOf(cwd) {
   projectCache.set(cwd, r);
   return r;
 }
-const LOCAL_ONLY = new Set(['/api/float', '/api/shutdown', '/api/update', '/api/scenes/install']);
+const LOCAL_ONLY = new Set(['/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
+
+// The tailnet name of this machine (for the access links) and whether
+// `tailscale serve` already forwards to our port.
+function tailscaleInfo(port) {
+  const { execFile } = require('child_process');
+  const bins = ['tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale'];
+  const ts = (args) => new Promise((resolve) => {
+    const tryBin = (i) => {
+      if (i >= bins.length) return resolve(null);
+      execFile(bins[i], args, { timeout: 3000 }, (err, out) => (err ? tryBin(i + 1) : resolve(out)));
+    };
+    tryBin(0);
+  });
+  return Promise.all([ts(['status', '--json']), ts(['serve', 'status', '--json'])]).then(([st, serve]) => {
+    let host = null;
+    try { host = String(JSON.parse(st).Self.DNSName || '').replace(/\.$/, '') || null; } catch { /* no tailscale */ }
+    const serving = !!serve && new RegExp(`(127\\.0\\.0\\.1|localhost):${port}\\b`).test(serve);
+    return { installed: st != null, host, serving };
+  });
+}
 
 function readJson(req, limit) {
   return new Promise((resolve, reject) => {
@@ -309,9 +329,12 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     // from reading your prompts through this server). With --remote, other
     // hosts get in with the access token instead; see src/remote.js.
     const url = new URL(req.url, 'http://localhost');
-    if (!remote.gate(req, res, url, opts)) return;
-    // Things that start programs or change this install stay local-only.
-    if (LOCAL_ONLY.has(url.pathname) && !remote.isLocal(req)) { res.writeHead(403).end(); return; }
+    const role = remote.gate(req, res, url, opts);
+    if (!role) return;
+    // Things that start programs, change this install or hand out access stay local-only.
+    if (LOCAL_ONLY.has(url.pathname) && role !== 'local') { res.writeHead(403).end(); return; }
+    // A read-only link can look at everything and change nothing.
+    if (role === 'read' && req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(403).end(); return; }
     if (STATIC[url.pathname]) {
       const [file, type] = STATIC[url.pathname];
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
@@ -440,6 +463,46 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
         res.writeHead(e.status || 502, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
       });
+    } else if (url.pathname === '/api/me') {
+      // What this viewer may do: the page hides what it can't use.
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ role, canSend: role !== 'read' && !!opts.terminals?.allowSend }));
+    } else if (url.pathname === '/api/remote') {
+      // Settings → remote access (this machine only): the links to open on a phone.
+      const port = req.socket.localPort;
+      tailscaleInfo(port).then((ts) => {
+        const base = ts.host ? `https://${ts.host}` : null;
+        const link = (t) => (base && t ? `${base}/?token=${encodeURIComponent(t)}` : null);
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({
+          enabled: !!opts.remote, port, tailscale: ts, serveCommand: `tailscale serve --bg ${port}`,
+          canSend: !!opts.terminals?.allowSend,
+          links: opts.remote ? { full: link(opts.remoteToken), read: link(opts.remoteReadToken) } : null,
+        }));
+      });
+    } else if (url.pathname === '/api/remote/enable' && req.method === 'POST') {
+      if (req.headers['x-whatsmyagentdoing'] !== 'remote') { res.writeHead(403).end(); return; }
+      opts.remote = true;
+      opts.remoteToken ||= remote.loadToken('full');
+      opts.remoteReadToken ||= remote.loadToken('read');
+      remote.remember(true);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } else if (url.pathname === '/api/remote/disable' && req.method === 'POST') {
+      // Off: every remote device gets 403 from the next request on. Links stay valid for turning it back on.
+      if (req.headers['x-whatsmyagentdoing'] !== 'remote') { res.writeHead(403).end(); return; }
+      opts.remote = false;
+      remote.remember(false);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } else if (url.pathname === '/api/remote/rotate' && req.method === 'POST') {
+      // A new link: every device on the old one is cut off at its next request.
+      if (req.headers['x-whatsmyagentdoing'] !== 'remote' || !opts.remote) { res.writeHead(403).end(); return; }
+      const kind = url.searchParams.get('kind') === 'read' ? 'read' : 'full';
+      if (kind === 'read') opts.remoteReadToken = remote.rotateToken('read');
+      else opts.remoteToken = remote.rotateToken('full');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
     } else if (url.pathname === '/api/ping') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ app: 'whatsmyagentdoing' }));

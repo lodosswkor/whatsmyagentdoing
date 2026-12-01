@@ -101,19 +101,16 @@ function parseArgs(argv) {
   return o;
 }
 
-// Where another device can open the page. The token is in the link; keep it private.
+// Where another device can open the page. The links are keys; keep them private.
+// Settings → 원격 접속 on this Mac shows the same links with QR codes.
 function printRemote(port, o) {
-  const t = encodeURIComponent(o.remoteToken);
-  console.log(process.env.WMAD_REMOTE_TOKEN
-    ? 'Remote access ON — token from WMAD_REMOTE_TOKEN'
-    : `Remote access ON — token saved in ${remote.tokenFile()} (delete it to revoke all devices)`);
+  console.log('Remote access ON — links and QR codes: Settings → 원격 접속 (on this Mac)');
   if (['127.0.0.1', 'localhost', '::1'].includes(o.host)) {
     console.log(`  Tailscale:  tailscale serve --bg ${port}`);
-    console.log(`              then open https://<this-mac>.<tailnet>.ts.net/?token=${t}`);
   } else {
     for (const list of Object.values(os.networkInterfaces())) {
       for (const a of list || []) {
-        if (a.family === 'IPv4' && !a.internal) console.log(`  http://${a.address}:${port}/?token=${t}`);
+        if (a.family === 'IPv4' && !a.internal) console.log(`  http://${a.address}:${port}/  (open the link from Settings)`);
       }
     }
   }
@@ -260,7 +257,8 @@ async function main() {
     return;
   }
 
-  if (o.remote) o.remoteToken = remote.loadToken();
+  if (!o.demo && remote.rememberedOn()) o.remote = true;
+  if (o.remote) { o.remoteToken = remote.loadToken('full'); o.remoteReadToken = remote.loadToken('read'); }
   if (!o.demo) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: o.allowSend }).start();
 
   const watcher = (o.demo ? new DemoWatcher() : new Watcher({ hours: o.hours, ompDir: o.ompDir })).start();

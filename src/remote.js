@@ -20,21 +20,39 @@ const COOKIE = 'wmad_token';
 const LOOP_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const LOOP_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
-const tokenFile = () => path.join(os.homedir(), '.whatsmyagentdoing', 'remote-token');
+// Two links: 'full' (look and send) and 'read' (look only).
+const tokenFile = (kind = 'full') => path.join(os.homedir(), '.whatsmyagentdoing', kind === 'read' ? 'remote-token-read' : 'remote-token');
 
-// Kept across restarts so a bookmark or home-screen icon keeps working.
-// Delete the file to revoke every device at once.
-function loadToken() {
-  if (process.env.WMAD_REMOTE_TOKEN) return process.env.WMAD_REMOTE_TOKEN;
-  const file = tokenFile();
-  try {
-    const t = fs.readFileSync(file, 'utf8').trim();
-    if (t.length >= 32) return t;
-  } catch {}
+function writeToken(kind) {
+  const file = tokenFile(kind);
   const t = crypto.randomBytes(24).toString('base64url');
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, `${t}\n`, { mode: 0o600 });
   return t;
+}
+
+// Kept across restarts so a bookmark or home-screen icon keeps working.
+// Rotating (or deleting the file) cuts off every device using that link.
+function loadToken(kind = 'full') {
+  const env = kind === 'read' ? process.env.WMAD_REMOTE_READ_TOKEN : process.env.WMAD_REMOTE_TOKEN;
+  if (env) return env;
+  try {
+    const t = fs.readFileSync(tokenFile(kind), 'utf8').trim();
+    if (t.length >= 32) return t;
+  } catch {}
+  return writeToken(kind);
+}
+
+function rotateToken(kind) { return writeToken(kind); }
+
+// Turned on from Settings: remembered so a restart keeps it on.
+const flagFile = () => path.join(os.homedir(), '.whatsmyagentdoing', 'remote-on');
+function rememberedOn() { return fs.existsSync(flagFile()); }
+function remember(on) {
+  try {
+    if (on) { fs.mkdirSync(path.dirname(flagFile()), { recursive: true, mode: 0o700 }); fs.writeFileSync(flagFile(), ''); }
+    else fs.rmSync(flagFile(), { force: true });
+  } catch { /* still applies until restart */ }
 }
 
 // This machine, talking to itself directly. A reverse proxy such as
@@ -59,29 +77,38 @@ function same(a, b) {
   return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-// true: go on. false: a response (403, 401 or the cookie redirect) was sent.
+// Which link a token belongs to: 'full', 'read' or null.
+function roleOf(t, opts) {
+  if (same(t, opts.remoteToken)) return 'full';
+  if (same(t, opts.remoteReadToken)) return 'read';
+  return null;
+}
+
+// Who is asking: 'local' (this machine), 'full' or 'read' (a remote link).
+// null: a response (403, 401 or the cookie redirect) was already sent.
 function gate(req, res, url, opts) {
-  if (isLocal(req)) return true;
-  if (!opts.remote || !opts.remoteToken) { res.writeHead(403).end(); return false; }
-  const token = opts.remoteToken;
+  if (isLocal(req)) return 'local';
+  if (!opts.remote || !opts.remoteToken) { res.writeHead(403).end(); return null; }
   const fromLink = url.searchParams.get('token');
   if (fromLink != null) {
-    if (!same(fromLink, token)) { res.writeHead(401).end(); return false; }
+    const role = roleOf(fromLink, opts);
+    if (!role) { res.writeHead(401).end(); return null; }
     url.searchParams.delete('token');
     const https = req.headers['x-forwarded-proto'] === 'https';
     res.writeHead(302, {
-      'set-cookie': `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${https ? '; Secure' : ''}`,
+      'set-cookie': `${COOKIE}=${fromLink}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${https ? '; Secure' : ''}`,
       location: url.pathname + url.search,
       'cache-control': 'no-store',
     });
     res.end();
-    return false;
+    return null;
   }
   const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (same(cookieToken(req), token) || same(bearer, token)) return true;
+  const role = roleOf(cookieToken(req), opts) || roleOf(bearer, opts);
+  if (role) return role;
   res.writeHead(401, { 'content-type': 'text/plain; charset=utf-8' });
-  res.end('whatsmyagentdoing: open the link with ?token=… that the server printed at startup.\n');
-  return false;
+  res.end('whatsmyagentdoing: open the access link from Settings on the Mac running the dashboard.\n');
+  return null;
 }
 
-module.exports = { gate, isLocal, loadToken, tokenFile, COOKIE };
+module.exports = { gate, isLocal, loadToken, rotateToken, tokenFile, rememberedOn, remember, COOKIE };

@@ -18,6 +18,7 @@ fs.writeFileSync(path.join(USER_DIR, 'outside.json'), '{"outside":true}');
 
 const watcher = new EventEmitter();
 const TOKEN = 't'.repeat(40);
+const READ = 'r'.repeat(40);
 const sent = [];
 const live = { agent: 'claude', id: 'live-1', status: 'idle', cwd: '/w', lastEventAt: Date.now() };
 const gone = { agent: 'claude', id: 'gone-1', status: 'idle', cwd: '/w', lastEventAt: Date.now() };
@@ -31,7 +32,7 @@ const terminals = {
     sent.push([s.id, text]);
   },
 };
-const server = createServer(watcher, process.argv[2] === 'remote' ? { remote: true, remoteToken: TOKEN, terminals } : {});
+const server = createServer(watcher, process.argv[2] === 'remote' ? { remote: true, remoteToken: TOKEN, remoteReadToken: READ, terminals } : {});
 
 function request(url, host = 'localhost', { method = 'GET', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -89,6 +90,25 @@ async function remoteScenario() {
   const ok = await send('claude:live-1', text, { ...cookie, 'x-whatsmyagentdoing': 'send' });
   assert.equal(ok.status, 200, String(ok.body));
   assert.deepEqual(sent, [['live-1', text]]);
+  // A read-only link sees everything and changes nothing.
+  const ro = { cookie: `wmad_token=${READ}` };
+  assert.equal((await request('/api/sessions', phone, { headers: ro })).status, 200);
+  assert.equal((await request('/api/transcript?key=claude:live-1', phone, { headers: ro })).status, 200);
+  assert.deepEqual(JSON.parse((await request('/api/me', phone, { headers: ro })).body), { role: 'read', canSend: false });
+  assert.equal((await send('claude:live-1', 'hi', { ...ro, 'x-whatsmyagentdoing': 'send' })).status, 403);
+  assert.equal((await request('/api/rename?key=claude:live-1&name=x', phone, { method: 'POST', headers: { ...ro, 'x-whatsmyagentdoing': 'rename' } })).status, 403);
+  assert.equal(sent.length, 1, 'nothing sent through the read-only link');
+  const roLink = await request(`/?token=${READ}`, phone);
+  assert.equal(roLink.status, 302);
+  // Handing out links (and rotating them) is for this machine only.
+  for (const [url, method] of [['/api/remote', 'GET'], ['/api/remote/rotate?kind=full', 'POST'], ['/api/remote/enable', 'POST']]) {
+    assert.equal((await request(url, phone, { method, headers: { ...cookie, 'x-whatsmyagentdoing': 'remote' } })).status, 403, url);
+  }
+  assert.equal(JSON.parse((await request('/api/me')).body).role, 'local');
+  // Rotating the read-only link cuts off devices using it; the full link keeps working.
+  assert.equal((await request('/api/remote/rotate?kind=read', 'localhost', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'remote' } })).status, 200);
+  assert.equal((await request('/api/sessions', phone, { headers: ro })).status, 401);
+  assert.equal((await request('/api/sessions', phone, { headers: cookie })).status, 200);
   // This machine itself still needs nothing.
   assert.equal((await request('/api/sessions')).status, 200);
 }

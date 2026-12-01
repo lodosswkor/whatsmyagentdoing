@@ -290,6 +290,18 @@
     body.full details.menu.active > summary::before { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--tool); }
   }
   @media (max-width: 359px) { body.full #sceneName { display: none; } }
+  /* Settings → remote access (this Mac only): links and QR codes for a phone on the tailnet. */
+  body.read-only .rename, body.read-only .hide-s { display: none; }
+  .remote-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .remote-box h4 { margin: 0 0 6px; font-size: 13.5px; }
+  .remote-box p { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .remote-box code { font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .remote-box .link { margin: 10px 0 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+  .remote-box .link b { display: block; margin-bottom: 6px; }
+  .remote-box .qr { display: block; width: 132px; height: 132px; margin: 4px auto 8px; image-rendering: pixelated; background: #fff; padding: 6px; border-radius: 6px; }
+  .remote-box .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .remote-box button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+  .remote-box button.primary { background: var(--tool); border-color: var(--tool); color: #fff; }
   /* Message box under a session's details: types into its cmux tab or tmux pane (--allow-send). */
   .compose { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
   .compose[hidden] { display: none; }
@@ -504,6 +516,7 @@
             <label class="tog" id="notifyToggle"><span data-t="notify"></span><input type="checkbox" role="switch" id="notify"></label>
           </div>
           <p class="tog-note" id="notifyNote" data-t="notifyBlocked" hidden></p>
+          <div class="remote-box" id="remoteBox" hidden></div>
         </div>
       </details>
     </div>
@@ -1514,7 +1527,7 @@ const composeEl = document.getElementById('compose');
 const composeText = document.getElementById('composeText');
 const composeTo = document.getElementById('composeTo');
 function renderCompose(s) {
-  const on = !!(s.term && s.term.canSend);
+  const on = !!(s.term && s.term.canSend) && state.me?.role !== 'read';
   if (composeEl.dataset.key !== s.key) { composeEl.dataset.key = s.key; composeText.value = ''; composeTo.textContent = ''; composeTo.classList.remove('err'); }
   composeEl.hidden = !on;
   if (on && !composeTo.classList.contains('err') && !composeEl.dataset.busy) composeTo.textContent = `→ ${s.term.tab ? [s.term.group, s.term.tab].filter(Boolean).join(' › ') : nameOf(s)}`;
@@ -1539,6 +1552,87 @@ composeEl.addEventListener('submit', async (e) => {
   composeTo.textContent = '보냈어요 ✓';
 });
 composeText.addEventListener('input', () => { if (composeTo.classList.contains('err')) { composeTo.classList.remove('err'); composeTo.textContent = ''; } });
+// Who is looking: 'local' (this Mac), 'full' or 'read' (a remote link). A
+// read-only link sees no message box, rename or hide; the server refuses them anyway.
+state.me = { role: 'local', canSend: false };
+fetch('/api/me').then((r) => r.json()).then((me) => {
+  state.me = me;
+  document.body.classList.toggle('read-only', me.role === 'read');
+  if (sel) renderDetail();
+}).catch(() => {});
+
+// Settings → 원격 접속: shown on this Mac only. Links carry a token, so they
+// are fetched when the panel opens instead of sitting in the page.
+const remoteBox = document.getElementById('remoteBox');
+let qrLib = null;
+function loadQr() {
+  qrLib ||= new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+    sc.onload = () => ok(window.qrcode); sc.onerror = fail;
+    document.head.appendChild(sc);
+  });
+  return qrLib;
+}
+async function drawQr(canvas, text) {
+  try {
+    const qrcode = await loadQr();
+    const q = qrcode(0, 'M'); q.addData(text); q.make();
+    const n = q.getModuleCount(), px = 4;
+    canvas.width = canvas.height = n * px;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, n * px, n * px); g.fillStyle = '#000';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect(x * px, y * px, px, px);
+  } catch { canvas.remove(); } // offline: the link and copy button still work
+}
+async function renderRemote() {
+  if (state.me?.role !== 'local') { remoteBox.hidden = true; return; }
+  const r = await fetch('/api/remote').then((x) => x.json()).catch(() => null);
+  if (!r) return;
+  remoteBox.hidden = false;
+  const ts = r.tailscale || {};
+  let html = '<h4>원격 접속 (Tailscale)</h4>';
+  if (!ts.installed) html += '<p>Tailscale이 없어요. 설치하고 로그인한 뒤 다시 열어 주세요.</p>';
+  else if (!ts.serving) html += `<p>폰에서 열려면 이 Mac 터미널에서 한 번 실행하세요:<br><code>${esc(r.serveCommand)}</code></p>`;
+  if (!r.enabled) {
+    html += '<p>원격 접속이 꺼져 있어요.</p><div class="row"><button class="primary" data-remote="enable">원격 접속 켜기</button></div>';
+  } else if (!ts.host) {
+    html += '<p>Tailscale 주소를 찾지 못했어요. <code>tailscale status</code>를 확인해 주세요.</p>';
+  } else {
+    const box = (kind, title, note) => `<div class="link"><b>${title}</b><p>${note}</p><canvas class="qr" data-qr="${kind}"></canvas>
+      <div class="row"><button data-copy-link="${kind}">링크 복사</button><button data-remote="rotate" data-kind="${kind}">새 링크로 바꾸기</button></div></div>`;
+    html += box('full', '전체 권한', r.canSend ? '상태·대화 보기, 메시지 보내기' : '상태·대화 보기 (보내기는 <code>--allow-send</code>로 켜기)');
+    html += box('read', '읽기 전용', '상태·대화만 보기. 보내기·이름 바꾸기 불가');
+    html += '<p>링크는 열쇠예요. 남에게 보내지 마세요. 새 링크로 바꾸면 이전 링크로 연결된 기기는 모두 끊겨요.</p>';
+    html += '<div class="row"><button data-remote="disable">원격 접속 끄기</button></div>';
+  }
+  remoteBox.innerHTML = html;
+  remoteBox._links = r.links || {};
+  for (const c of remoteBox.querySelectorAll('[data-qr]')) { const l = remoteBox._links[c.dataset.qr]; if (l) drawQr(c, l); else c.remove(); }
+}
+document.getElementById('settingsMenu').addEventListener('toggle', (e) => { if (e.currentTarget.open) renderRemote(); });
+remoteBox.addEventListener('click', async (e) => {
+  const copy = e.target.closest('[data-copy-link]');
+  if (copy) {
+    const l = remoteBox._links?.[copy.dataset.copyLink];
+    if (l) { await navigator.clipboard.writeText(l).catch(() => {}); copy.textContent = '복사했어요'; setTimeout(() => (copy.textContent = '링크 복사'), 1400); }
+    return;
+  }
+  const b = e.target.closest('[data-remote]'); if (!b) return;
+  const rotate = b.dataset.remote === 'rotate';
+  if (rotate && !confirmRotate(b)) return;
+  const url = rotate ? `/api/remote/rotate?kind=${b.dataset.kind}` : `/api/remote/${b.dataset.remote}`;
+  await fetch(url, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'remote' } }).catch(() => null);
+  renderRemote();
+});
+// Two taps instead of a browser dialog: the first arms the button, the second rotates.
+function confirmRotate(b) {
+  if (b.dataset.armed) return true;
+  b.dataset.armed = '1'; b.textContent = '한 번 더 누르면 바뀌어요';
+  setTimeout(() => { delete b.dataset.armed; b.textContent = '새 링크로 바꾸기'; }, 3000);
+  return false;
+}
+
 // Cmd/Ctrl+Enter sends; plain Enter is a new line (phones have no modifier keys, use the button).
 composeText.addEventListener('keydown', (e) => {
   e.stopPropagation();
