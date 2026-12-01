@@ -46,8 +46,9 @@ class Terminals {
     this.procs = list;
   }
 
-  start() {
-    const tick = () => this.refresh().finally(() => {
+  // active(): whether anyone is looking; when not, skip the work and check again later.
+  start(active = () => true) {
+    const tick = () => (active() ? this.refresh() : Promise.resolve()).finally(() => {
       this.timer = setTimeout(tick, this.interval);
       this.timer.unref?.();
     });

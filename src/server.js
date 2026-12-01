@@ -22,6 +22,8 @@ const { ompResumeCommand } = require('./omp');
 const { dayKey } = require('./parsers');
 
 const remote = require('./remote');
+// What this computer is called next to the others ("macbook-pro").
+const MACHINE_NAME = require('os').hostname().replace(/\.local$/, '').split('.')[0];
 
 // Which project (office) a folder belongs to: the git repository it sits in,
 // so runs from a subfolder (repo/.claude/skills/x) join the same office.
@@ -42,7 +44,7 @@ function projectOf(cwd) {
   projectCache.set(cwd, r);
   return r;
 }
-const LOCAL_ONLY = new Set(['/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
+const LOCAL_ONLY = new Set(['/api/machines', '/api/machines/add', '/api/machines/remove', '/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
 
 // The tailnet name of this machine (for the access links) and whether
 // `tailscale serve` already forwards to our port.
@@ -325,11 +327,13 @@ function snapshot(watcher, opts) {
       s.term.label = count[s.term.tab] > 1 && s.term.group ? `${s.term.group} › ${s.term.tab}` : s.term.tab;
     }
   }
+  // Other computers' sessions (src/machines.js), already resolved over there.
+  if (opts.machines) for (const s of opts.machines.sessions()) { if (names[s.key]) { s.folder = s.project; s.project = names[s.key]; s.renamed = true; } sessions.push(s); }
   sessions.sort((a, b) => (b.lastEventAt || 0) - (a.lastEventAt || 0));
   const sum = summary(sessions, now);
   // ChatGPT keeps no turn/token counts locally: just how many chats you had today.
   if (gptCache.today) { sum.byAgent.chatgpt = { sessions: gptCache.today, chats: gptCache.today, turns: null, tokens: null }; sum.agents += gptCache.today; }
-  return { now, lang: opts.demo ? null : promptLanguage(raw), sessions, summary: sum };
+  return { now, lang: opts.demo ? null : promptLanguage(raw), sessions, summary: sum, machine: MACHINE_NAME };
 }
 
 function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
@@ -350,6 +354,12 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
   setInterval(() => push(false), 5000).unref();
   setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000).unref();
 
+  // Someone is looking (a page here, or another computer polling us): the
+  // terminal and machine pollers only run then, so an unwatched dashboard
+  // costs next to nothing.
+  let lastView = 0;
+  opts.viewing = () => clients.size > 0 || Date.now() - lastView < 20_000;
+
   const server = http.createServer((req, res) => {
     // Refuse anything not addressed to loopback (blocks DNS-rebinding pages
     // from reading your prompts through this server). With --remote, other
@@ -357,6 +367,7 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     const url = new URL(req.url, 'http://localhost');
     const role = remote.gate(req, res, url, opts);
     if (!role) return;
+    if (url.pathname === '/api/sessions' || url.pathname === '/events') lastView = Date.now();
     // Things that start programs, change this install or hand out access stay local-only.
     if (LOCAL_ONLY.has(url.pathname) && role !== 'local') { res.writeHead(403).end(); return; }
     // A read-only link can look at everything and change nothing.
@@ -400,9 +411,13 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     } else if (url.pathname === '/api/transcript') {
       // --private hides prompts and replies everywhere, so it hides the conversation too.
       const key = url.searchParams.get('key') || '';
-      const messages = opts.privacy || key.length > 600 ? null : watcher.transcript?.(key);
-      res.writeHead(messages ? 200 : opts.privacy ? 403 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(messages ? { messages } : { messages: [], private: !!opts.privacy }));
+      const reply = (messages) => {
+        res.writeHead(messages ? 200 : opts.privacy ? 403 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify(messages ? { messages } : { messages: [], private: !!opts.privacy }));
+      };
+      if (opts.privacy || key.length > 600) reply(null);
+      else if (opts.machines?.find(key)) opts.machines.transcript(key).then(reply, () => reply(null));
+      else reply(watcher.transcript?.(key));
     } else if (url.pathname === '/api/sessions') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(snapshot(watcher, opts)));
@@ -479,7 +494,14 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
       // Type a message into the agent's cmux tab or tmux pane. Off unless --allow-send.
       if (req.headers['x-whatsmyagentdoing'] !== 'send' || !opts.terminals) { res.writeHead(403).end(); return; }
       readJson(req, 64 * 1024).then(async (b) => {
-        const key = String(b.key || '').slice(0, 300);
+        const key = String(b.key || '').slice(0, 400);
+        // Another computer's agent: that computer types it into its own terminal.
+        if (opts.machines?.find(key)) {
+          await opts.machines.send(key, b.text);
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+          return;
+        }
         const s = watcher.sessions().find((x) => `${x.agent}:${x.id}` === key);
         if (!s) throw Object.assign(new Error('no such session'), { status: 404 });
         await opts.terminals.send({ ...s, key }, b.text);
@@ -489,6 +511,26 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
         res.writeHead(e.status || 502, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
       });
+    } else if (url.pathname === '/api/machines') {
+      // Settings → 컴퓨터 (this Mac only). Never includes the stored links.
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ self: MACHINE_NAME, machines: opts.machines ? opts.machines.summary() : [] }));
+    } else if (url.pathname === '/api/machines/add' && req.method === 'POST') {
+      if (req.headers['x-whatsmyagentdoing'] !== 'machines' || !opts.machines) { res.writeHead(403).end(); return; }
+      readJson(req, 8 * 1024).then((b) => {
+        const m = opts.machines.add(b.name, b.link);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, id: m.id }));
+      }).catch((e) => {
+        res.writeHead(e.status || 400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+      });
+    } else if (url.pathname === '/api/machines/remove' && req.method === 'POST') {
+      if (req.headers['x-whatsmyagentdoing'] !== 'machines' || !opts.machines) { res.writeHead(403).end(); return; }
+      opts.machines.remove(String(url.searchParams.get('id') || ''));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      push(true);
     } else if (url.pathname === '/api/me') {
       // What this viewer may do: the page hides what it can't use.
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });

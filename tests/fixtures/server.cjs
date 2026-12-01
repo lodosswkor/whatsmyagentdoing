@@ -32,7 +32,16 @@ const terminals = {
     sent.push([s.id, text]);
   },
 };
-const server = createServer(watcher, process.argv[2] === 'remote' ? { remote: true, remoteToken: TOKEN, remoteReadToken: READ, terminals } : {});
+// Stand-in for src/machines.js: one other computer with one agent.
+const relayed = [];
+const machines = {
+  sessions: () => [{ key: 'm:home:claude:h1', agent: 'claude', id: 'h1', status: 'idle', lastEventAt: Date.now(), machine: { id: 'home', name: '집 Mac' }, term: { canSend: true } }],
+  find: (key) => (key.startsWith('m:home:') ? { key: key.slice(7) } : null),
+  transcript: async () => [{ role: 'user', text: 'from home' }],
+  send: async (key, text) => { relayed.push([key, text]); },
+  summary: () => [], add: () => ({ id: 'x' }), remove: () => {},
+};
+const server = createServer(watcher, process.argv[2] === 'remote' ? { remote: true, remoteToken: TOKEN, remoteReadToken: READ, terminals, machines } : {});
 
 function request(url, host = 'localhost', { method = 'GET', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -90,12 +99,22 @@ async function remoteScenario() {
   const ok = await send('claude:live-1', text, { ...cookie, 'x-whatsmyagentdoing': 'send' });
   assert.equal(ok.status, 200, String(ok.body));
   assert.deepEqual(sent, [['live-1', text]]);
+  // Other computers' agents are merged in; their conversation and messages are relayed.
+  const merged = JSON.parse((await request('/api/sessions', phone, { headers: cookie })).body).sessions;
+  assert.equal(merged.find((r) => r.key === 'm:home:claude:h1').machine.name, '집 Mac');
+  assert.match(String((await request('/api/transcript?key=m:home:claude:h1', phone, { headers: cookie })).body), /from home/);
+  assert.equal((await send('m:home:claude:h1', 'hi home', { ...cookie, 'x-whatsmyagentdoing': 'send' })).status, 200);
+  assert.deepEqual(relayed, [['m:home:claude:h1', 'hi home']]);
+  // Adding or listing computers (their links) is for this machine only.
+  assert.equal((await request('/api/machines', phone, { headers: cookie })).status, 403);
+  assert.equal((await request('/api/machines/add', phone, { method: 'POST', headers: { ...cookie, 'x-whatsmyagentdoing': 'machines' } })).status, 403);
   // A read-only link sees everything and changes nothing.
   const ro = { cookie: `wmad_token=${READ}` };
   assert.equal((await request('/api/sessions', phone, { headers: ro })).status, 200);
   assert.equal((await request('/api/transcript?key=claude:live-1', phone, { headers: ro })).status, 200);
   assert.deepEqual(JSON.parse((await request('/api/me', phone, { headers: ro })).body), { role: 'read', canSend: false });
   assert.equal((await send('claude:live-1', 'hi', { ...ro, 'x-whatsmyagentdoing': 'send' })).status, 403);
+  assert.equal((await send('m:home:claude:h1', 'hi', { ...ro, 'x-whatsmyagentdoing': 'send' })).status, 403);
   assert.equal((await request('/api/rename?key=claude:live-1&name=x', phone, { method: 'POST', headers: { ...ro, 'x-whatsmyagentdoing': 'rename' } })).status, 403);
   assert.equal(sent.length, 1, 'nothing sent through the read-only link');
   const roLink = await request(`/?token=${READ}`, phone);

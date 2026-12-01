@@ -12,6 +12,7 @@ const { createServer, snapshot, openTailnet } = require('../src/server');
 const external = require('../src/external');
 const remote = require('../src/remote');
 const { Terminals } = require('../src/terminals');
+const { Machines } = require('../src/machines');
 const os = require('os');
 const pkg = require('../package.json');
 const EXTERNAL_DIRS = external.location();
@@ -260,7 +261,10 @@ async function main() {
 
   if (!o.demo && remote.rememberedOn()) o.remote = true;
   if (o.remote) { o.remoteToken = remote.loadToken('full'); o.remoteReadToken = remote.loadToken('read'); }
-  if (!o.demo) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: o.allowSend }).start();
+  // Pollers run only while someone is looking (o.viewing is set by the server).
+  const active = () => !o.viewing || o.viewing();
+  if (!o.demo) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: o.allowSend }).start(active);
+  if (!o.demo) o.machines = new Machines().start(active);
 
   const watcher = (o.demo ? new DemoWatcher() : new Watcher({ hours: o.hours, ompDir: o.ompDir })).start();
   if (!o.demo) {

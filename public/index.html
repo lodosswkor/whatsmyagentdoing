@@ -517,6 +517,7 @@
           </div>
           <p class="tog-note" id="notifyNote" data-t="notifyBlocked" hidden></p>
           <div class="remote-box" id="remoteBox" hidden></div>
+          <div class="remote-box" id="machinesBox" hidden></div>
         </div>
       </details>
     </div>
@@ -666,7 +667,7 @@ if (typeof state.office !== 'string') state.office = '';
 // ?by=workspace (a Dock page per cmux workspace) or the saved choice; folders by default.
 state.officeBy = new URLSearchParams(location.search).get('by') || store.get('officeBy', 'folder');
 if (state.officeBy === 'workspace') state.officeBy = 'terminal'; // older links
-if (!['folder', 'terminal'].includes(state.officeBy)) state.officeBy = 'folder';
+if (!['folder', 'terminal', 'machine'].includes(state.officeBy)) state.officeBy = 'folder';
 
 const ACTIVE = new Set(['thinking', 'tool', 'typing']);
 const AGENT_NAME = Object.fromEntries(Object.entries(OFFICE_AGENT_BADGES).map(([agent, badge]) => [agent, badge.label]));
@@ -813,7 +814,13 @@ function card(s, now) {
 // folder (git repository); optionally one per cmux workspace.
 // '' = everyone, OUTSIDE = sessions with no project (background helpers) or no cmux tab.
 const OUTSIDE = '__outside';
-const officeOf = (s) => state.officeBy === 'terminal' ? (s.term && s.term.group) || null : (s.office && s.office.name) || null;
+// Another computer's sessions carry s.machine; their offices are named with it.
+const machineOf = (s) => (s.machine && s.machine.name) || state.data.machine || '이 컴퓨터';
+const officeOf = (s) => {
+  if (state.officeBy === 'machine') return machineOf(s);
+  const base = state.officeBy === 'terminal' ? (s.term && s.term.group) || null : (s.office && s.office.name) || null;
+  return base && s.machine ? `${s.machine.name} · ${base}` : base;
+};
 const outsideName = () => state.officeBy === 'terminal' ? 'cmux/tmux 밖' : '기타';
 const matchOffice = (s) => !state.office || (state.office === OUTSIDE ? !officeOf(s) : officeOf(s) === state.office);
 const matchAgent = (s) => matchOffice(s) && (!state.agents.length || state.agents.includes(s.agent));
@@ -1352,11 +1359,12 @@ function renderOffices() {
   // With a single office there is nothing to pick: keep the menu out of the way.
   menu.hidden = !names.length && !state.office;
   const hasGroups = state.data.sessions.some((s) => s.term && s.term.group);
-  document.getElementById('officeLabel').textContent = hasGroups ? '나누는 기준' : '사무실';
+  const hasMachines = state.data.sessions.some((s) => s.machine);
+  document.getElementById('officeLabel').textContent = hasGroups || hasMachines ? '나누는 기준' : '사무실';
   const row = (v, label, n) => `<button class="${state.office === v ? 'on' : ''}" data-office="${esc(v)}" role="option" aria-selected="${state.office === v}">` +
     `<span class="lbl">${esc(label)}</span><small>${n}</small>${CHECK}</button>`;
   const by = (v, label) => `<button class="${state.officeBy === v ? 'on' : ''}" data-office-by="${v}" role="option" aria-selected="${state.officeBy === v}"><span class="lbl">${label}</span>${CHECK}</button>`;
-  const html = (hasGroups ? `${by('folder', '📁 프로젝트 폴더로 나누기')}${by('terminal', '🪟 cmux 워크스페이스 · tmux 세션으로 나누기')}<div class="setting-label">사무실</div>` : '')
+  const html = (hasGroups || hasMachines ? `${by('folder', '📁 프로젝트 폴더로 나누기')}${hasGroups ? by('terminal', '🪟 cmux 워크스페이스 · tmux 세션으로 나누기') : ''}${hasMachines ? by('machine', '💻 컴퓨터별로 나누기') : ''}<div class="setting-label">사무실</div>` : '')
     + row('', '전체', pool.length) + names.map((o) => row(o, o, count.get(o) || 0)).join('')
     + (count.get(OUTSIDE) ? row(OUTSIDE, outsideName(), count.get(OUTSIDE)) : '');
   const box = document.getElementById('officeList');
@@ -1503,13 +1511,14 @@ function renderDetail(scrollDown) {
     <div class="dstatus" style="--s:${statusColor(s.status)}"><i></i><b>${esc(L[s.status] || s.status)}</b>${s.activity ? `<span class="act">${esc(s.activity)}</span>` : ''}${s.stuck ? `<span class="stuck">${esc(L.stuck(s.stuck))}</span>` : ''}</div>
     <dl class="dmeta">
       <dt>${esc(L.modelL)}</dt><dd>${esc(s.model || '—')}${s.subagent ? ` · ${esc(L.sub)}` : ''}</dd>
+      ${s.machine ? `<dt>컴퓨터</dt><dd>💻 ${esc(s.machine.name)}${s.machine.stale ? ' (응답 없음)' : ''}</dd>` : ''}
       ${s.term && s.term.tab ? `<dt>${esc(s.term.kind || '터미널')}</dt><dd>${esc([s.term.group, s.term.tab].filter(Boolean).join(' › '))}</dd>` : ''}
       <dt>${esc(L.folderL)}</dt><dd class="mono" title="${esc(s.cwd || '')}">${esc(s.cwd || '—')}</dd>
       <dt>${esc(L.today)}</dt><dd>${s.today ? `${s.today.turns} ${esc(L.turnsL)} · ${fmtTokens(s.today.tokens)} ${esc(L.tokensL)}` : '—'}</dd>
       <dt></dt><dd data-time="${esc(s.key)}"></dd>
     </dl>
     ${contextBar(s.context)}
-    <div class="dactions">${resume ? `<button class="copy" data-copy="${esc(resume)}">${L.copy}</button>` : ''}${s.standby ? '' : `<button class="copy hide-s" data-hide="${esc(s.key)}" title="지운 대화라면 사무실에서 빼요. 다시 대화하면 돌아와요.">사무실에서 빼기</button>`}</div>
+    <div class="dactions">${resume ? `<button class="copy" data-copy="${esc(resume)}">${L.copy}</button>` : ''}${s.standby || s.machine ? '' : `<button class="copy hide-s" data-hide="${esc(s.key)}" title="지운 대화라면 사무실에서 빼요. 다시 대화하면 돌아와요.">사무실에서 빼기</button>`}</div>
     <div class="side-sec">${esc(L.recent)}</div>
     ${msgs}`;
   renderCompose(s);
@@ -1611,7 +1620,42 @@ async function renderRemote() {
   remoteBox._links = r.links || {};
   for (const c of remoteBox.querySelectorAll('[data-qr]')) { const l = remoteBox._links[c.dataset.qr]; if (l) drawQr(c, l); else c.remove(); }
 }
-document.getElementById('settingsMenu').addEventListener('toggle', (e) => { if (e.currentTarget.open) renderRemote(); });
+document.getElementById('settingsMenu').addEventListener('toggle', (e) => { if (e.currentTarget.open) { renderRemote(); renderMachines(); } });
+
+// Settings → 컴퓨터: other computers shown in this office (this Mac only).
+const machinesBox = document.getElementById('machinesBox');
+async function renderMachines() {
+  if (state.me?.role !== 'local') { machinesBox.hidden = true; return; }
+  const r = await fetch('/api/machines').then((x) => x.json()).catch(() => null);
+  if (!r) return;
+  machinesBox.hidden = false;
+  const ago = (t) => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '방금' : `${m}분 전`; };
+  const rows = r.machines.map((m) => `<div class="link"><b>💻 ${esc(m.name)} ${m.ok ? '🟢' : '🔴'}</b>
+      <p>${m.ok ? `에이전트 ${m.count}명 · ${m.role === 'read' ? '읽기 전용' : '보내기 가능'} · ${ago(m.at)}` : `연결 안 됨: ${esc(m.error || '확인 중')}`}<br><code>${esc(m.url)}</code></p>
+      <div class="row"><button data-machine-remove="${esc(m.id)}">빼기</button></div></div>`).join('');
+  machinesBox.innerHTML = `<h4>다른 컴퓨터 (이 컴퓨터: ${esc(r.self)})</h4>
+    <p>다른 컴퓨터의 설정 → 원격 접속에서 링크를 복사해 넣으면 이 화면에 함께 보여요. 보기만 하려면 읽기 전용 링크를 넣으세요.</p>
+    ${rows}
+    <div class="link"><b>컴퓨터 추가</b>
+      <input id="machineName" placeholder="이름 (예: 집 Mac)" maxlength="30" style="width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
+      <input id="machineLink" placeholder="https://….ts.net/?token=…" style="width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
+      <p id="machineErr" style="color:#c0392b" hidden></p>
+      <div class="row"><button class="primary" data-machine-add>추가</button></div></div>`;
+}
+machinesBox.addEventListener('keydown', (e) => e.stopPropagation());
+machinesBox.addEventListener('click', async (e) => {
+  const rm = e.target.closest('[data-machine-remove]');
+  if (rm) {
+    await fetch(`/api/machines/remove?id=${encodeURIComponent(rm.dataset.machineRemove)}`, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'machines' } }).catch(() => null);
+    renderMachines(); return;
+  }
+  if (!e.target.closest('[data-machine-add]')) return;
+  const name = document.getElementById('machineName').value, link = document.getElementById('machineLink').value;
+  const r = await fetch('/api/machines/add', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'machines', 'content-type': 'application/json' }, body: JSON.stringify({ name, link }) }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : { error: '서버에 닿지 않았어요' };
+  if (!r || !r.ok) { const el = document.getElementById('machineErr'); el.textContent = d.error || '추가하지 못했어요'; el.hidden = false; return; }
+  setTimeout(renderMachines, 1500); renderMachines();
+});
 remoteBox.addEventListener('click', async (e) => {
   const copy = e.target.closest('[data-copy-link]');
   if (copy) {
