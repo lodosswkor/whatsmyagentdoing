@@ -23,6 +23,7 @@ const external = require('../src/external');
 const remote = require('../src/remote');
 const { Terminals } = require('../src/terminals');
 const { Machines } = require('../src/machines');
+const { Devices } = require('../src/devices');
 const os = require('os');
 const pkg = require('../package.json');
 const EXTERNAL_DIRS = external.location();
@@ -278,6 +279,8 @@ async function main() {
   // --hub: this computer only gathers the others; nothing of its own to read or find.
   if (!o.demo && !o.hub) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: false }).start(active); // 보내기 기능 비활성화
   if (!o.demo) o.machines = new Machines().start(active);
+  // Remote viewers must be approved tailnet devices (상세설정 → 원격 접속 → 허용 기기).
+  if (!o.demo) o.devices = new Devices();
 
   const watcher = (o.demo ? new DemoWatcher() : o.hub ? new HubWatcher() : new Watcher({ hours: o.hours, ompDir: o.ompDir })).start();
   if (!o.demo) {

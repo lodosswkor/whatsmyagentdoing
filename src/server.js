@@ -44,7 +44,7 @@ function projectOf(cwd) {
   projectCache.set(cwd, r);
   return r;
 }
-const LOCAL_ONLY = new Set(['/api/design', '/api/design/select', '/api/chars', '/api/chars/image', '/api/chars/add', '/api/chars/remove', '/api/chars/enabled', '/api/machines', '/api/machines/add', '/api/machines/remove', '/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
+const LOCAL_ONLY = new Set(['/api/devices', '/api/devices/set', '/api/design', '/api/design/select', '/api/chars', '/api/chars/image', '/api/chars/add', '/api/chars/remove', '/api/chars/enabled', '/api/machines', '/api/machines/add', '/api/machines/remove', '/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
 
 // The tailnet name of this machine (for the access links) and whether
 // `tailscale serve` already forwards to our port.
@@ -378,13 +378,27 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
   let lastView = 0;
   opts.viewing = () => clients.size > 0 || Date.now() - lastView < 20_000;
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     // Refuse anything not addressed to loopback (blocks DNS-rebinding pages
     // from reading your prompts through this server). With --remote, other
     // hosts get in with the access token instead; see src/remote.js.
     const url = new URL(req.url, 'http://localhost');
     const role = remote.gate(req, res, url, opts);
     if (!role) return;
+    // A remote viewer must also be an approved tailnet device (src/devices.js).
+    if (role !== 'local' && opts.devices) {
+      const d = await opts.devices.check(req);
+      if (!d.ok) {
+        if (url.pathname.startsWith('/api/') || url.pathname === '/events') {
+          res.writeHead(d.status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: d.message }));
+        } else {
+          res.writeHead(d.status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>접속 대기</title><body style="font-family:system-ui;padding:32px;line-height:1.6;color:#4a3428;background:#faf6f0"><h2>🔒 아직 들어올 수 없어요</h2><p>${String(d.message).replace(/[<>&]/g, '')}</p><p>허용한 뒤 이 페이지를 새로고침하세요.</p></body>`);
+        }
+        return;
+      }
+    }
     if (url.pathname === '/api/sessions' || url.pathname === '/events') lastView = Date.now();
     // Things that start programs, change this install or hand out access stay local-only.
     if (LOCAL_ONLY.has(url.pathname) && role !== 'local') { res.writeHead(403).end(); return; }
@@ -539,6 +553,16 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     //     res.writeHead(e.status || 502, { 'content-type': 'application/json' });
     //     res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
     //   });
+    } else if (url.pathname === '/api/devices') {
+      // 상세설정 → 원격 접속 → 허용 기기 (this computer only).
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(opts.devices ? opts.devices.summary() : { owner: null, devices: [] }));
+    } else if (url.pathname === '/api/devices/set' && req.method === 'POST') {
+      if (req.headers['x-whatsmyagentdoing'] !== 'devices' || !opts.devices) { res.writeHead(403).end(); return; }
+      try {
+        const d = opts.devices.set(String(url.searchParams.get('id') || ''), String(url.searchParams.get('status') || ''));
+        res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, ...d }));
+      } catch (e) { res.writeHead(e.status || 400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: e.message })); }
     } else if (url.pathname === '/api/design') {
       // Settings → 디자인 세트 (this computer only).
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });

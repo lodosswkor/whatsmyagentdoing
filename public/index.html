@@ -598,7 +598,7 @@
     <nav class="admin-nav" id="adminNav">
       <a href="#adm-remote">원격 접속</a><a href="#adm-machines">다른 컴퓨터</a><a href="#adm-design">디자인 세트</a><a href="#adm-chars">캐릭터</a><a href="#adm-update">업데이트</a>
     </nav>
-    <section class="admin-sec" id="adm-remote"><div class="remote-box" id="remoteBox"></div></section>
+    <section class="admin-sec" id="adm-remote"><div class="remote-box" id="remoteBox"></div><div class="remote-box" id="devicesBox" style="margin-top:16px"></div></section>
     <section class="admin-sec" id="adm-machines"><div class="remote-box" id="machinesBox"></div></section>
     <section class="admin-sec" id="adm-design"><div class="remote-box" id="designBox"></div></section>
     <section class="admin-sec" id="adm-chars"><div class="remote-box" id="charsBox"></div></section>
@@ -1684,7 +1684,7 @@ function openAdmin() {
   document.getElementById('settingsMenu').open = false;
   adminEl.hidden = false; document.body.classList.add('admin-open');
   document.getElementById('adminSub').textContent = state.data.machine ? `· ${state.data.machine}` : '';
-  renderRemote(); renderMachines(); renderDesign(); renderChars(); renderUpdateBox();
+  renderRemote(); renderDevices(); renderMachines(); renderDesign(); renderChars(); renderUpdateBox();
   if (location.hash !== '#settings') history.replaceState(null, '', `${location.pathname}${location.search}#settings`);
 }
 function closeAdmin() {
@@ -1698,6 +1698,32 @@ document.getElementById('adminNav').addEventListener('click', (e) => {
   e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !adminEl.hidden) closeAdmin(); });
+// 허용 기기: remote viewers must be tailnet devices approved here (src/devices.js).
+const devicesBox = document.getElementById('devicesBox');
+async function renderDevices() {
+  const r = await fetch('/api/devices').then((x) => x.json()).catch(() => null);
+  if (!r) return;
+  const ago = (t) => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.round(m / 60)}시간 전`; };
+  const badge = { allowed: '✅ 허용', pending: '⏳ 허용 대기', blocked: '⛔ 차단' };
+  const order = { pending: 0, allowed: 1, blocked: 2 };
+  const rows = [...r.devices].sort((a, b) => order[a.status] - order[b.status] || (b.lastAt || 0) - (a.lastAt || 0)).map((d) => {
+    const other = r.owner && d.login !== r.owner;
+    return `<div class="link"><b>${esc(d.name)} <small style="color:var(--muted);font-weight:400">${esc(d.os || '')}</small></b>
+      <p>${badge[d.status] || esc(d.status)} · ${esc(d.login || '?')}${other ? ' (다른 계정)' : ''} · 마지막 접속 ${ago(d.lastAt)}</p>
+      <div class="row">${d.status !== 'allowed' && !other ? `<button class="primary" data-dev="${esc(d.id)}" data-st="allowed">허용</button>` : ''}${d.status !== 'blocked' ? `<button data-dev="${esc(d.id)}" data-st="blocked">차단</button>` : ''}<button data-dev="${esc(d.id)}" data-st="remove">목록에서 지우기</button></div></div>`;
+  }).join('');
+  devicesBox.innerHTML = `<h4>허용 기기</h4>
+    <p>링크가 있어도 여기서 허용한 Tailscale 기기만 들어올 수 있어요${r.owner ? ` (내 계정: <code>${esc(r.owner)}</code>)` : ''}. 새 기기가 링크를 열면 '허용 대기'로 나타나요. 다른 계정의 기기는 허용할 수 없어요.</p>
+    ${rows || '<p>아직 접속을 시도한 기기가 없어요. 폰에서 링크를 한 번 열면 여기에 나타나요.</p>'}
+    <div class="row" style="margin-top:8px"><button data-dev-refresh>새로고침</button></div>`;
+}
+devicesBox.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-dev-refresh]')) { renderDevices(); return; }
+  const b = e.target.closest('[data-dev]'); if (!b) return;
+  await fetch(`/api/devices/set?id=${encodeURIComponent(b.dataset.dev)}&status=${b.dataset.st}`, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'devices' } }).catch(() => null);
+  renderDevices();
+});
+
 // Updates follow this clone's git branch (e.g. lodosswkor/whatsmyagentdoing lodossw-dev).
 const updateBox = document.getElementById('updateBox');
 async function renderUpdateBox(note) {
