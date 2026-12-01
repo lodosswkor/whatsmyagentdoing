@@ -10,6 +10,9 @@ const updater = require('../src/update');
 const hook = require('../src/hook');
 const { createServer, snapshot } = require('../src/server');
 const external = require('../src/external');
+const remote = require('../src/remote');
+const { Terminals } = require('../src/terminals');
+const os = require('os');
 const pkg = require('../package.json');
 const EXTERNAL_DIRS = external.location();
 
@@ -31,6 +34,9 @@ Options:
   --scenes          List 3D scenes (installed and downloadable)
   --scene <id>      Download a scene if needed and open the office in it
   --remove-scene <id>  Delete a downloaded scene
+  --remote          Allow other devices (e.g. your phone over Tailscale) with an access token
+  --host <addr>     Address to listen on (default 127.0.0.1; anything else turns on --remote)
+  --allow-send      Let the page type messages into an agent's cmux tab or tmux pane
   --install-hook    Optional: add a Claude Code hook so permission prompts show "Waiting for you"
   --uninstall-hook  Remove that hook again
   -h, --help        Show this help
@@ -56,7 +62,7 @@ For multiple local instances, WMAD_MAGPIE_SOURCES is a JSON array
 of {url, key} objects, used instead of the single-source variables.`;
 
 function parseArgs(argv) {
-  const o = { port: 4545, hours: 24, open: true, privacy: false, json: false, demo: false, stop: false, scenes: false, scene: null, removeScene: null, update: false };
+  const o = { port: 4545, hours: 24, open: true, privacy: false, json: false, demo: false, stop: false, scenes: false, scene: null, removeScene: null, update: false, remote: false, host: '127.0.0.1', allowSend: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h' || a === '--help') { console.log(HELP); process.exit(0); }
@@ -80,13 +86,37 @@ function parseArgs(argv) {
     else if (a === '--scene') o.scene = argv[++i];
     else if (a.startsWith('--scene=')) o.scene = a.slice(8);
     else if (a === '--remove-scene') o.removeScene = argv[++i];
+    else if (a === '--remote') o.remote = true;
+    else if (a === '--host') o.host = argv[++i];
+    else if (a.startsWith('--host=')) o.host = a.slice(7);
+    else if (a === '--allow-send') o.allowSend = true;
     else if (a === '--hook') o.hook = true;
     else if (a === '--install-hook') o.installHook = true;
     else if (a === '--uninstall-hook') o.uninstallHook = true;
     else { console.error(`Unknown option: ${a}\n\n${HELP}`); process.exit(1); }
   }
-  if (!Number.isFinite(o.port) || !Number.isFinite(o.hours)) { console.error(HELP); process.exit(1); }
+  if (!Number.isFinite(o.port) || !Number.isFinite(o.hours) || !o.host) { console.error(HELP); process.exit(1); }
+  // Never listen beyond this machine without the token check.
+  if (!['127.0.0.1', 'localhost', '::1'].includes(o.host)) o.remote = true;
   return o;
+}
+
+// Where another device can open the page. The token is in the link; keep it private.
+function printRemote(port, o) {
+  const t = encodeURIComponent(o.remoteToken);
+  console.log(process.env.WMAD_REMOTE_TOKEN
+    ? 'Remote access ON — token from WMAD_REMOTE_TOKEN'
+    : `Remote access ON — token saved in ${remote.tokenFile()} (delete it to revoke all devices)`);
+  if (['127.0.0.1', 'localhost', '::1'].includes(o.host)) {
+    console.log(`  Tailscale:  tailscale serve --bg ${port}`);
+    console.log(`              then open https://<this-mac>.<tailnet>.ts.net/?token=${t}`);
+  } else {
+    for (const list of Object.values(os.networkInterfaces())) {
+      for (const a of list || []) {
+        if (a.family === 'IPv4' && !a.internal) console.log(`  http://${a.address}:${port}/?token=${t}`);
+      }
+    }
+  }
 }
 
 function openBrowser(url) {
@@ -230,6 +260,9 @@ async function main() {
     return;
   }
 
+  if (o.remote) o.remoteToken = remote.loadToken();
+  if (!o.demo) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: o.allowSend }).start();
+
   const watcher = (o.demo ? new DemoWatcher() : new Watcher({ hours: o.hours, ompDir: o.ompDir })).start();
   if (!o.demo) {
     const missing = external.notice();
@@ -254,12 +287,14 @@ async function main() {
       if (err.code === 'EADDRINUSE' && tries > 0) listen(port + 1, tries - 1);
       else { console.error(err.message); process.exit(1); }
     });
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, o.host, () => {
       const url = `http://localhost:${port}`;
       const n = watcher.sessions().length;
       const openUrl = url + query;
       const what = o.demo ? 'demo team' : `${n} session${n === 1 ? '' : 's'} in the last ${o.hours}h`;
       console.log(`whatsmyagentdoing v${updater.localVersion()} → ${url}  (${what}, Ctrl+C to stop)`);
+      if (o.remote) printRemote(port, o);
+      if (o.allowSend) console.log('Sending to cmux tabs / tmux panes is ON (--allow-send).');
       printUpdateHint();
       if (o.open) openBrowser(openUrl);
     });

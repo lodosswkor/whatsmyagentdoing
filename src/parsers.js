@@ -163,6 +163,10 @@ function applyClaude(s, d) {
     case 'agent-name':
       if (!s.title && d.agentName) s.title = d.agentName;
       return;
+    case 'agent-setting':
+      // `claude --agent store-fe-agent`: the agent this session runs as.
+      if (typeof d.agentSetting === 'string' && d.agentSetting) s.agentRole = d.agentSetting.slice(0, 60);
+      return;
     case 'system':
       if (d.subtype === 'stop_hook_summary') set(s, 'done', null);
       else if (d.subtype === 'api_error') {

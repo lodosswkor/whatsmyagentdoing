@@ -17,14 +17,27 @@ fs.writeFileSync(path.join(scene, 'blocked.txt'), 'not an allowed HTTP MIME type
 fs.writeFileSync(path.join(USER_DIR, 'outside.json'), '{"outside":true}');
 
 const watcher = new EventEmitter();
-watcher.sessions = () => [];
-const server = createServer(watcher, {});
+const TOKEN = 't'.repeat(40);
+const sent = [];
+const live = { agent: 'claude', id: 'live-1', status: 'idle', cwd: '/w', lastEventAt: Date.now() };
+const gone = { agent: 'claude', id: 'gone-1', status: 'idle', cwd: '/w', lastEventAt: Date.now() };
+watcher.sessions = () => process.argv[2] === 'remote' ? [live, gone] : [];
+watcher.transcript = () => [{ role: 'user', text: 'secret prompt', at: 0 }];
+// Stand-in for src/terminals.js: only live-1 is running in a tab.
+const terminals = {
+  info: (s) => ({ running: s.id === 'live-1', kind: 'cmux', tab: s.id === 'live-1' ? 'orchestrator-agent' : null, group: 'W', canSend: s.id === 'live-1', role: 'orchestrator-agent' }),
+  send: async (s, text) => {
+    if (s.id !== 'live-1') throw Object.assign(new Error('not running'), { status: 409 });
+    sent.push([s.id, text]);
+  },
+};
+const server = createServer(watcher, process.argv[2] === 'remote' ? { remote: true, remoteToken: TOKEN, terminals } : {});
 
-function request(url, host = 'localhost') {
+function request(url, host = 'localhost', { method = 'GET', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.get({
-      host: '127.0.0.1', port: server.address().port, path: url,
-      headers: { host: `${host}:${server.address().port}` },
+    const req = http.request({
+      host: '127.0.0.1', port: server.address().port, path: url, method,
+      headers: { host: `${host}:${server.address().port}`, ...headers },
     }, res => {
       const chunks = [];
       res.on('data', chunk => chunks.push(chunk));
@@ -33,7 +46,51 @@ function request(url, host = 'localhost') {
     });
     req.on('error', reject);
     req.setTimeout(2000, () => req.destroy(new Error(`Request timed out: ${url}`)));
+    req.end(body);
   });
+}
+
+async function remoteScenario() {
+  const phone = 'macbook-pro.tail1c3a5a.ts.net';
+  const cookie = { cookie: `wmad_token=${TOKEN}` };
+  // Without the token, other hosts see nothing: not the page, not prompts, not the stream.
+  for (const url of ['/', '/api/sessions', '/api/transcript?key=claude:live-1', '/events']) {
+    assert.equal((await request(url, phone)).status, 401, url);
+  }
+  assert.equal((await request('/?token=wrong', phone)).status, 401);
+  // A proxied request from loopback (tailscale serve) is still remote.
+  assert.equal((await request('/api/sessions', 'localhost', { headers: { 'x-forwarded-for': '100.1.2.3' } })).status, 401);
+  // The link trades the token for a cookie and drops it from the address bar.
+  const link = await request(`/?view=office&token=${TOKEN}`, phone);
+  assert.equal(link.status, 302);
+  assert.equal(link.headers.location, '/?view=office');
+  assert.match(link.headers['set-cookie'][0], /^wmad_token=t+; Path=\/; HttpOnly; SameSite=Lax/);
+  const page = await request('/api/sessions', phone, { headers: cookie });
+  assert.equal(page.status, 200);
+  const rows = JSON.parse(page.body).sessions;
+  assert.equal(rows.find(r => r.id === 'live-1').term.canSend, true);
+  assert.equal(rows.find(r => r.id === 'gone-1').term.canSend, false);
+  assert.equal(rows.find(r => r.id === 'live-1').role, 'orchestrator-agent');
+  assert.equal(rows.find(r => r.id === 'live-1').term.role, undefined);
+  assert.equal((await request('/api/sessions', phone, { headers: { authorization: `Bearer ${TOKEN}` } })).status, 200);
+  // Program-starting endpoints stay local-only even with the token.
+  for (const url of ['/api/shutdown', '/api/update', '/api/float']) {
+    assert.equal((await request(url, phone, { method: 'POST', headers: { ...cookie, 'x-whatsmyagentdoing': 'stop' } })).status, 403, url);
+  }
+  // Sending needs the token and the custom header, and only reaches a live tab.
+  const send = (key, text, headers) => request('/api/send', phone, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ key, text }),
+  });
+  assert.equal((await send('claude:live-1', 'hi', { 'x-whatsmyagentdoing': 'send' })).status, 401);
+  assert.equal((await send('claude:live-1', 'hi', cookie)).status, 403);
+  assert.equal((await send('claude:gone-1', 'hi', { ...cookie, 'x-whatsmyagentdoing': 'send' })).status, 409);
+  assert.equal((await send('claude:nope', 'hi', { ...cookie, 'x-whatsmyagentdoing': 'send' })).status, 404);
+  const text = 'run `ls $HOME` \\ "quoted"';
+  const ok = await send('claude:live-1', text, { ...cookie, 'x-whatsmyagentdoing': 'send' });
+  assert.equal(ok.status, 200, String(ok.body));
+  assert.deepEqual(sent, [['live-1', text]]);
+  // This machine itself still needs nothing.
+  assert.equal((await request('/api/sessions')).status, 200);
 }
 
 async function ping(host) {
@@ -55,7 +112,8 @@ async function main() {
   await once(server, 'listening');
   try {
     const scenario = process.argv[2];
-    if (scenario === 'assets' || scenario === 'scenes') {
+    if (scenario === 'remote') await remoteScenario();
+    else if (scenario === 'assets' || scenario === 'scenes') {
       const prefixes = scenario === 'assets' ? ['/assets/'] : ['/scenes/', '/scenes/fixture/'];
       for (const prefix of prefixes) {
         for (const suffix of ['%', '%2', '%GG', '%E0%A4', '%FF']) {

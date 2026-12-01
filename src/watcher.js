@@ -507,6 +507,15 @@ class Watcher extends EventEmitter {
     const session = newSession(c.agent, c.id, c.file);
     if (c.sessionId) session.sessionId = c.sessionId;
     if (c.parentId) { session.parentId = c.parentId; session.subagent = true; }
+    // Claude subagents leave <id>.meta.json beside the log: their type
+    // (Explore, a custom agent) and the task they were given.
+    if (c.agent === 'claude' && c.parentId) {
+      try {
+        const meta = JSON.parse(fs.readFileSync(c.file.replace(/\.jsonl$/, '.meta.json'), 'utf8'));
+        if (typeof meta.agentType === 'string' && meta.agentType !== 'general-purpose') session.agentRole = meta.agentType.slice(0, 60);
+        if (typeof meta.description === 'string' && meta.description) session.title = meta.description.slice(0, 120);
+      } catch { /* older Claude Code: no meta file */ }
+    }
     session.mtime = st.mtimeMs;
     if (c.agent === 'gemini') session.geminiProject = c.project;
     const apply = { claude: applyClaude, codex: applyCodex, gemini: applyGemini, copilot: applyCopilot, kimi: applyKimi, dsh: applyDsh, grok: applyGrok, omp: applyOMP, antigravity: applyAntigravity }[c.agent];
@@ -723,7 +732,7 @@ class Watcher extends EventEmitter {
       const key = `${s.agent}:${s.id}`;
       const other = remote.get(key);
       if (!other) { remote.set(key, { ...s }); continue; }
-      for (const field of ['title', 'cwd', 'model', 'agentName', 'parentId', 'startedAt']) {
+      for (const field of ['title', 'cwd', 'model', 'agentName', 'agentRole', 'parentId', 'startedAt']) {
         if (!other[field]) other[field] = s[field];
       }
       other.subagent ||= s.subagent;

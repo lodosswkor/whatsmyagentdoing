@@ -290,6 +290,15 @@
     body.full details.menu.active > summary::before { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--tool); }
   }
   @media (max-width: 359px) { body.full #sceneName { display: none; } }
+  /* Message box under a session's details: types into its cmux tab or tmux pane (--allow-send). */
+  .compose { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
+  .compose[hidden] { display: none; }
+  .compose textarea { width: 100%; box-sizing: border-box; min-height: 44px; max-height: 40dvh; resize: vertical; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg, #fff); color: var(--ink); }
+  .compose .row { display: flex; align-items: center; gap: 8px; }
+  .compose .to { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .compose .to.err { color: #c0392b; white-space: normal; }
+  .compose button { flex: none; padding: 7px 16px; border: 0; border-radius: 999px; background: var(--tool); color: #fff; font: 600 13px inherit; cursor: pointer; }
+  .compose button:disabled { opacity: .5; cursor: default; }
   @media (max-width: 760px) {
     body.full .side { width: min(340px, 88vw); }
     body.full h1, body.full .summary { display: none; }
@@ -463,6 +472,13 @@
         <summary class="btn" aria-controls="todayPanel" data-a="today"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17"/><rect x="5" y="11" width="3.2" height="7" rx="1"/><rect x="10.4" y="6" width="3.2" height="12" rx="1"/><rect x="15.8" y="13.5" width="3.2" height="4.5" rx="1"/></svg><span data-t="today"></span> <span class="today-tokens" id="todayTokens"></span></summary>
         <div class="settings-panel today-panel" id="todayPanel"></div>
       </details>
+      <details class="settings menu" id="officeMenu" hidden>
+        <summary class="btn" aria-controls="officePanel" title="사무실"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5V5.5l8-2.5v17.5M12 9h8v11.5M3 20.5h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg><span id="officeName"></span></summary>
+        <div class="settings-panel list-panel" id="officePanel">
+          <div class="setting-label" id="officeLabel">사무실</div>
+          <div class="pick-list" id="officeList" role="listbox"></div>
+        </div>
+      </details>
       <details class="settings menu" id="agentMenu">
         <summary class="btn" aria-controls="agentPanel" data-a="agents"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16l-6 7.2v5.3l-4 1.5v-6.8z"/></svg><span id="agentName"></span></summary>
         <div class="settings-panel list-panel" id="agentPanel">
@@ -513,6 +529,10 @@
     <div class="side-pane" id="sideDetail" inert>
       <div class="side-head"><button class="icon-btn" id="sideBack"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><b id="detailTitle"></b></div>
       <div class="side-body" id="detailBody"></div>
+      <form class="compose" id="compose" hidden>
+        <textarea id="composeText" rows="2" maxlength="4000" placeholder="에이전트에게 보낼 메시지"></textarea>
+        <div class="row"><span class="to" id="composeTo"></span><button type="submit" id="composeSend">보내기</button></div>
+      </form>
     </div>
   </aside>
   <button class="side-tab" id="sideTab"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L3 12l6.5 6.5M21 12H4"/></svg><span id="sideTabCount"></span></button>
@@ -609,7 +629,9 @@ if (FLOAT) document.body.classList.add('float');
   // Custom characters are 2D only, so the 3D office is turned off.
   store.set('quality', 'mid');
   if (FLOAT) { store.set('view', 'office'); store.set('side', false); }
-  const keep = PIP ? '?pip=1' : FLOAT ? '?float=1' + (q.get('bare') === '1' ? '&bare=1' : '') : '';
+  let keep = PIP ? '?pip=1' : FLOAT ? '?float=1' + (q.get('bare') === '1' ? '&bare=1' : '') : '';
+  // A page pinned to one office keeps that in its address, so reloads stay in that room.
+  for (const k of ['office', 'by']) if (q.has(k)) keep += `${keep ? '&' : '?'}${k}=${encodeURIComponent(q.get(k))}`;
   if (location.search) history.replaceState(null, '', location.pathname + keep);
 }
 
@@ -625,6 +647,13 @@ const state = {
   flash: new Set(),
 };
 let popout = null;
+// ?office=<workspace> pins the page to one cmux workspace (e.g. a browser in that workspace's Dock).
+state.office = new URLSearchParams(location.search).get('office') ?? store.get('office', '');
+if (typeof state.office !== 'string') state.office = '';
+// ?by=workspace (a Dock page per cmux workspace) or the saved choice; folders by default.
+state.officeBy = new URLSearchParams(location.search).get('by') || store.get('officeBy', 'folder');
+if (state.officeBy === 'workspace') state.officeBy = 'terminal'; // older links
+if (!['folder', 'terminal'].includes(state.officeBy)) state.officeBy = 'folder';
 
 const ACTIVE = new Set(['thinking', 'tool', 'typing']);
 const AGENT_NAME = Object.fromEntries(Object.entries(OFFICE_AGENT_BADGES).map(([agent, badge]) => [agent, badge.label]));
@@ -670,6 +699,11 @@ const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 // else the folder it runs in.
 function nameOf(s) {
   if (s.renamed) return s.project;
+  // In cmux, the tab name (e.g. "orchestrator-agent") tells sessions in one folder apart.
+  // Inside one office the workspace prefix rarely helps: just the tab.
+  if (s.term && s.term.label) return state.office ? s.term.tab : s.term.label;
+  // `claude --agent x` (or a subagent's type), when no cmux tab names it.
+  if (s.role) return s.role;
   return s.label || (s.title && s.title !== 'None' ? s.title : null) || s.project || AGENT_NAME[s.agent] || s.agent;
 }
 
@@ -762,9 +796,34 @@ function card(s, now) {
   </div>`;
 }
 
-const matchAgent = (s) => !state.agents.length || state.agents.includes(s.agent);
+// Offices, so several projects don't crowd one room. By default one per project
+// folder (git repository); optionally one per cmux workspace.
+// '' = everyone, OUTSIDE = sessions with no project (background helpers) or no cmux tab.
+const OUTSIDE = '__outside';
+const officeOf = (s) => state.officeBy === 'terminal' ? (s.term && s.term.group) || null : (s.office && s.office.name) || null;
+const outsideName = () => state.officeBy === 'terminal' ? 'cmux/tmux 밖' : '기타';
+const matchOffice = (s) => !state.office || (state.office === OUTSIDE ? !officeOf(s) : officeOf(s) === state.office);
+const matchAgent = (s) => matchOffice(s) && (!state.agents.length || state.agents.includes(s.agent));
+// One person per named agent in each office. Restarting an agent (or a new
+// `claude --agent x` run) leaves the old session in the logs under the same
+// name; keep the one that is busy, else the most recent, and drop the rest.
+const BUSY = new Set(['thinking', 'tool', 'typing', 'waiting']);
+function latestPerAgent(list) {
+  const best = new Map();
+  const id = (s) => (s.subagent || s.renamed ? null : (s.term && s.term.tab) || s.role || null);
+  for (const s of list) {
+    const who = id(s); if (!who) continue;
+    const k = `${officeOf(s) || ''}|${s.agent}|${who}`;
+    const b = best.get(k);
+    // Busy first, then the one whose process is still running, then the newest.
+    const rank = (x) => [BUSY.has(x.status) ? 1 : 0, x.term && x.term.running ? 1 : 0, x.lastEventAt || 0];
+    const better = (x, y) => { const p = rank(x), q = rank(y); for (let i = 0; i < 3; i++) if (p[i] !== q[i]) return p[i] > q[i]; return false; };
+    if (!b || better(s, b)) best.set(k, s);
+  }
+  return list.filter((s) => { const who = id(s); return !who || best.get(`${officeOf(s) || ''}|${s.agent}|${who}`) === s; });
+}
 function visible() {
-  return state.data.sessions.filter((s) =>
+  return latestPerAgent(state.data.sessions).filter((s) =>
     matchAgent(s) &&
     (state.showSub || !s.subagent) &&
     (state.showIdle || s.status !== 'idle'));
@@ -773,7 +832,7 @@ function visible() {
 function render() {
   const now = Date.now() - state.skew;
   const list = visible();
-  const all = state.data.sessions.filter((s) => matchAgent(s) && (state.showSub || !s.subagent));
+  const all = latestPerAgent(state.data.sessions).filter((s) => matchAgent(s) && (state.showSub || !s.subagent));
 
   const count = (f) => all.filter((s) => f(s.status)).length;
   document.getElementById('summary').innerHTML = GROUPS.slice(0, 3).map((g) => {
@@ -1270,8 +1329,56 @@ function syncFull() {
 }
 
 // Agent filter: one chip per client in use, any number selected; none means all.
+function renderOffices() {
+  const menu = document.getElementById('officeMenu');
+  const pool = latestPerAgent(state.data.sessions).filter((s) => !s.standby && (state.showSub || !s.subagent) && (state.showIdle || s.status !== 'idle'));
+  const count = new Map();
+  for (const s of pool) { const o = officeOf(s) || OUTSIDE; count.set(o, (count.get(o) || 0) + 1); }
+  const names = [...count.keys()].filter((o) => o !== OUTSIDE).sort((a, b) => a.localeCompare(b));
+  if (state.office && state.office !== OUTSIDE && !names.includes(state.office)) names.push(state.office);
+  // With a single office there is nothing to pick: keep the menu out of the way.
+  menu.hidden = !names.length && !state.office;
+  const hasGroups = state.data.sessions.some((s) => s.term && s.term.group);
+  document.getElementById('officeLabel').textContent = hasGroups ? '나누는 기준' : '사무실';
+  const row = (v, label, n) => `<button class="${state.office === v ? 'on' : ''}" data-office="${esc(v)}" role="option" aria-selected="${state.office === v}">` +
+    `<span class="lbl">${esc(label)}</span><small>${n}</small>${CHECK}</button>`;
+  const by = (v, label) => `<button class="${state.officeBy === v ? 'on' : ''}" data-office-by="${v}" role="option" aria-selected="${state.officeBy === v}"><span class="lbl">${label}</span>${CHECK}</button>`;
+  const html = (hasGroups ? `${by('folder', '📁 프로젝트 폴더로 나누기')}${by('terminal', '🪟 cmux 워크스페이스 · tmux 세션으로 나누기')}<div class="setting-label">사무실</div>` : '')
+    + row('', '전체', pool.length) + names.map((o) => row(o, o, count.get(o) || 0)).join('')
+    + (count.get(OUTSIDE) ? row(OUTSIDE, outsideName(), count.get(OUTSIDE)) : '');
+  const box = document.getElementById('officeList');
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  document.getElementById('officeName').textContent = !state.office ? '전체' : state.office === OUTSIDE ? outsideName() : state.office;
+  menu.classList.toggle('active', !!state.office);
+}
+document.getElementById('officeList').addEventListener('click', (e) => {
+  const m = e.target.closest('[data-office-by]');
+  if (m) {
+    if (state.officeBy === m.dataset.officeBy) return;
+    state.officeBy = m.dataset.officeBy; store.set('officeBy', state.officeBy);
+    // Office names differ between the two ways of splitting: start from everyone.
+    state.office = '';
+    const q = new URLSearchParams(location.search);
+    if (q.has('by')) q.set('by', state.officeBy);
+    if (q.has('office')) q.delete('office'); else store.set('office', '');
+    history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : ''));
+    renderNow();
+    return;
+  }
+  const b = e.target.closest('[data-office]'); if (!b) return;
+  state.office = b.dataset.office;
+  // An office named in the address (a Dock page pinned to one workspace) stays in the address;
+  // otherwise the choice is remembered like the other filters.
+  const q = new URLSearchParams(location.search);
+  if (q.has('office')) { q.set('office', state.office); history.replaceState(null, '', `${location.pathname}?${q}`); }
+  else store.set('office', state.office);
+  document.getElementById('officeMenu').open = false;
+  renderNow();
+});
+
 function renderChips() {
-  const pool = state.data.sessions.filter((s) => (state.showSub || !s.subagent) && (state.showIdle || s.status !== 'idle'));
+  renderOffices();
+  const pool = latestPerAgent(state.data.sessions).filter((s) => matchOffice(s) && (state.showSub || !s.subagent) && (state.showIdle || s.status !== 'idle'));
   const count = new Map();
   for (const s of pool) count.set(s.agent, (count.get(s.agent) || 0) + 1);
   const order = Object.keys(OFFICE_AGENT_BADGES);
@@ -1383,6 +1490,7 @@ function renderDetail(scrollDown) {
     <div class="dstatus" style="--s:${statusColor(s.status)}"><i></i><b>${esc(L[s.status] || s.status)}</b>${s.activity ? `<span class="act">${esc(s.activity)}</span>` : ''}${s.stuck ? `<span class="stuck">${esc(L.stuck(s.stuck))}</span>` : ''}</div>
     <dl class="dmeta">
       <dt>${esc(L.modelL)}</dt><dd>${esc(s.model || '—')}${s.subagent ? ` · ${esc(L.sub)}` : ''}</dd>
+      ${s.term && s.term.tab ? `<dt>${esc(s.term.kind || '터미널')}</dt><dd>${esc([s.term.group, s.term.tab].filter(Boolean).join(' › '))}</dd>` : ''}
       <dt>${esc(L.folderL)}</dt><dd class="mono" title="${esc(s.cwd || '')}">${esc(s.cwd || '—')}</dd>
       <dt>${esc(L.today)}</dt><dd>${s.today ? `${s.today.turns} ${esc(L.turnsL)} · ${fmtTokens(s.today.tokens)} ${esc(L.tokensL)}` : '—'}</dd>
       <dt></dt><dd data-time="${esc(s.key)}"></dd>
@@ -1391,6 +1499,7 @@ function renderDetail(scrollDown) {
     <div class="dactions">${resume ? `<button class="copy" data-copy="${esc(resume)}">${L.copy}</button>` : ''}${s.standby ? '' : `<button class="copy hide-s" data-hide="${esc(s.key)}" title="지운 대화라면 사무실에서 빼요. 다시 대화하면 돌아와요.">사무실에서 빼기</button>`}</div>
     <div class="side-sec">${esc(L.recent)}</div>
     ${msgs}`;
+  renderCompose(s);
   // The turn timer ticks on its own (tickTimes), so the panel only redraws when something changed.
   if (body.dataset.html !== html) {
     body.innerHTML = html; body.dataset.html = html;
@@ -1399,6 +1508,42 @@ function renderDetail(scrollDown) {
   }
 }
 const GEAR = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>';
+
+// The message box lives outside detailBody so a redraw never eats what you're typing.
+const composeEl = document.getElementById('compose');
+const composeText = document.getElementById('composeText');
+const composeTo = document.getElementById('composeTo');
+function renderCompose(s) {
+  const on = !!(s.term && s.term.canSend);
+  if (composeEl.dataset.key !== s.key) { composeEl.dataset.key = s.key; composeText.value = ''; composeTo.textContent = ''; composeTo.classList.remove('err'); }
+  composeEl.hidden = !on;
+  if (on && !composeTo.classList.contains('err') && !composeEl.dataset.busy) composeTo.textContent = `→ ${s.term.tab ? [s.term.group, s.term.tab].filter(Boolean).join(' › ') : nameOf(s)}`;
+}
+composeEl.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const key = composeEl.dataset.key, text = composeText.value.trim();
+  if (!key || !text || composeEl.dataset.busy) return;
+  const btn = document.getElementById('composeSend');
+  composeEl.dataset.busy = '1'; btn.disabled = true;
+  composeTo.classList.remove('err'); composeTo.textContent = '보내는 중…';
+  let err = null;
+  try {
+    const r = await fetch('/api/send', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'send', 'content-type': 'application/json' }, body: JSON.stringify({ key, text }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) err = d.error || `HTTP ${r.status}`;
+  } catch (x) { err = String(x.message || x); }
+  delete composeEl.dataset.busy; btn.disabled = false;
+  if (composeEl.dataset.key !== key) return;
+  if (err) { composeTo.classList.add('err'); composeTo.textContent = `못 보냈어요: ${err}`; return; }
+  composeText.value = '';
+  composeTo.textContent = '보냈어요 ✓';
+});
+composeText.addEventListener('input', () => { if (composeTo.classList.contains('err')) { composeTo.classList.remove('err'); composeTo.textContent = ''; } });
+// Cmd/Ctrl+Enter sends; plain Enter is a new line (phones have no modifier keys, use the button).
+composeText.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); composeEl.requestSubmit(); }
+});
 
 async function loadConvo(s) {
   const key = s.key, at = s.lastEventAt;

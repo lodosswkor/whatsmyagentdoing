@@ -239,3 +239,20 @@ Browser development checks require Node.js 20+ (the dashboard itself still runs 
 ## License
 
 MIT. 3D models in `assets/kenney/` are by [Kenney](https://kenney.nl), released under CC0 (see the license files there).
+
+## Offices, agent names, phone access and sending (this fork)
+
+```bash
+node bin/cli.js --remote --allow-send --no-open   # then: tailscale serve --bg 4545
+```
+
+- **Offices.** One office per project folder (the git repository a session runs in) by default; pick an office from the 🏢 menu or pin one with `?office=<name>`. With cmux or tmux you can split by cmux workspace / tmux session instead (`?by=terminal`).
+- **Agent names.** A session is named after its `claude --agent` name, its cmux tab or tmux window, or a subagent's type. When an agent was restarted, only its newest session stays in the office.
+- **What is running where**, with no particular terminal required:
+  - Claude Code's own registry (`~/.claude/sessions/*.json`, never the `.key` files) for live Claude sessions and their agent names;
+  - the process list for running Claude, Codex, OpenCode, Hermes, Gemini and Grok CLIs: their terminal, folder and any session id on the command line. Without an id, a process belongs to the newest session of that agent in its folder, and only when it is the only such process there;
+  - cmux (hook records, tabs) and tmux (panes) when present.
+- `--allow-send` adds a message box to a session's details. The text is pasted into that session's cmux tab or tmux pane, then Enter. In a plain terminal window there is no safe way to type, so no box. cmux refuses (and the page says so) when you have a draft there or a permission dialog is open.
+- `--remote` lets other devices in with an access token. The server prints a `?token=` link; opening it once sets a cookie. The token lives in `~/.whatsmyagentdoing/remote-token` (delete it to revoke every device). Requests from this machine to localhost need nothing, as before.
+- `--host <addr>` listens beyond loopback (e.g. your Tailscale IP) and always turns `--remote` on.
+- Shutdown, update, scene install and pop-out stay local-only.

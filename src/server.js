@@ -21,6 +21,45 @@ const updater = require('./update');
 const { ompResumeCommand } = require('./omp');
 const { dayKey } = require('./parsers');
 
+const remote = require('./remote');
+
+// Which project (office) a folder belongs to: the git repository it sits in,
+// so runs from a subfolder (repo/.claude/skills/x) join the same office.
+// Outside git, the folder itself, except tool homes like ~/.claude-mem or
+// ~/.config/x, which are background helpers rather than projects.
+const projectCache = new Map();
+function projectOf(cwd) {
+  if (!cwd) return null;
+  if (projectCache.has(cwd)) return projectCache.get(cwd);
+  let out = null;
+  for (let dir = cwd; ; dir = path.dirname(dir)) {
+    try { if (fs.existsSync(path.join(dir, '.git'))) { out = dir; break; } } catch { /* unreadable: keep walking */ }
+    if (path.dirname(dir) === dir) break;
+  }
+  const home = require('os').homedir();
+  if (!out && cwd !== home && !/[\\/]\./.test(cwd)) out = cwd;
+  const r = out ? { key: out, name: path.basename(out) } : null;
+  projectCache.set(cwd, r);
+  return r;
+}
+const LOCAL_ONLY = new Set(['/api/float', '/api/shutdown', '/api/update', '/api/scenes/install']);
+
+function readJson(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(Object.assign(new Error('request too large'), { status: 413 })); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch { reject(Object.assign(new Error('bad JSON'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
 function serveFile(res, root, rel) {
   const file = path.normalize(path.join(root, rel));
   const type = TYPES[path.extname(file)];
@@ -55,6 +94,7 @@ function view(s, now, { privacy }) {
     ...(s.source === 'magpie' ? { source: s.source, agentName: s.agentName } : {}),
     id: s.id,
     sessionId: s.sessionId || null,
+    ...(s.agentRole ? { role: s.agentRole } : {}),
     parentId: s.parentId,
     subagent: s.subagent,
     cwd: s.cwd,
@@ -204,6 +244,41 @@ function snapshot(watcher, opts) {
   // Chats handed over from the ChatGPT app live in an ID-named project folder.
   for (const s of sessions) if (s.cwd && /[\\/]\.chatgpt-projects[\\/]/.test(s.cwd)) s.project = 'ChatGPT';
   for (const s of sessions) if (names[s.key]) { s.folder = s.project; s.project = names[s.key]; s.renamed = true; delete s.label; }
+  for (const s of sessions) { if (!s.standby) { const p = projectOf(s.cwd); if (p) s.office = p; } }
+  // Where each session runs (cmux tab, tmux pane) and whether the page may
+  // type into it; see src/terminals.js. Works without either: then only
+  // `running` and the --agent role come through.
+  if (opts.terminals) {
+    opts.terminals.match?.(sessions);
+    for (const s of sessions) {
+      if (s.standby) continue;
+      const t = opts.terminals.info(s);
+      if (!t) continue;
+      if (t.role && !s.role) s.role = t.role;
+      delete t.role;
+      s.term = t;
+    }
+    // Older sessions with no record still belong to a group (cmux workspace,
+    // tmux session) when their folder is used by exactly one group.
+    const byCwd = new Map();
+    for (const s of sessions) {
+      if (!s.cwd || !s.term?.group) continue;
+      const set = byCwd.get(s.cwd) || new Set(); set.add(s.term.group); byCwd.set(s.cwd, set);
+    }
+    for (const s of sessions) {
+      if (s.standby || s.term?.group || !s.cwd) continue;
+      const set = byCwd.get(s.cwd);
+      if (set && set.size === 1) s.term = { ...(s.term || { running: false, kind: null, tab: null, canSend: false }), group: [...set][0], guessed: true };
+    }
+    // The same tab name (orchestrator-agent, db-agent) is common across groups:
+    // name those by group too, so a message never goes to the wrong project.
+    const count = {};
+    for (const s of sessions) if (s.term?.tab) count[s.term.tab] = (count[s.term.tab] || 0) + 1;
+    for (const s of sessions) {
+      if (!s.term?.tab) continue;
+      s.term.label = count[s.term.tab] > 1 && s.term.group ? `${s.term.group} › ${s.term.tab}` : s.term.tab;
+    }
+  }
   sessions.sort((a, b) => (b.lastEventAt || 0) - (a.lastEventAt || 0));
   const sum = summary(sessions, now);
   // ChatGPT keeps no turn/token counts locally: just how many chats you had today.
@@ -231,13 +306,12 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
 
   const server = http.createServer((req, res) => {
     // Refuse anything not addressed to loopback (blocks DNS-rebinding pages
-    // from reading your prompts through this server).
-    const host = String(req.headers.host || '').replace(/:\d+$/, '');
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) {
-      res.writeHead(403).end();
-      return;
-    }
+    // from reading your prompts through this server). With --remote, other
+    // hosts get in with the access token instead; see src/remote.js.
     const url = new URL(req.url, 'http://localhost');
+    if (!remote.gate(req, res, url, opts)) return;
+    // Things that start programs or change this install stay local-only.
+    if (LOCAL_ONLY.has(url.pathname) && !remote.isLocal(req)) { res.writeHead(403).end(); return; }
     if (STATIC[url.pathname]) {
       const [file, type] = STATIC[url.pathname];
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
@@ -352,6 +426,20 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
         },
         (e) => { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: String(e.message || e) })); },
       );
+    } else if (url.pathname === '/api/send' && req.method === 'POST') {
+      // Type a message into the agent's cmux tab or tmux pane. Off unless --allow-send.
+      if (req.headers['x-whatsmyagentdoing'] !== 'send' || !opts.terminals) { res.writeHead(403).end(); return; }
+      readJson(req, 64 * 1024).then(async (b) => {
+        const key = String(b.key || '').slice(0, 300);
+        const s = watcher.sessions().find((x) => `${x.agent}:${x.id}` === key);
+        if (!s) throw Object.assign(new Error('no such session'), { status: 404 });
+        await opts.terminals.send({ ...s, key }, b.text);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      }).catch((e) => {
+        res.writeHead(e.status || 502, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+      });
     } else if (url.pathname === '/api/ping') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ app: 'whatsmyagentdoing' }));
