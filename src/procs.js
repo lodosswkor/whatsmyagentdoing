@@ -116,4 +116,6 @@ function match(sessions, procs, known = new Map()) {
   return out;
 }
 
-module.exports = { listAgents, parsePs, agentOf, match };
+const idsIn = (text) => String(text || '').match(UUIDISH) || [];
+
+module.exports = { listAgents, parsePs, agentOf, idsIn, match };

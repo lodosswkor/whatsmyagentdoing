@@ -9,6 +9,8 @@
 //     Hermes, Gemini and Grok CLIs, their terminal and folder.
 //   · cmux, when installed: tab and workspace names, sending.
 //   · tmux, when running: pane and session names, sending.
+//   · herdr, when running: workspace names, sending. herdr reports its panes'
+//     processes itself, so this one also works on Windows.
 // A session's terminal (tty) is looked up in cmux, then tmux. Without either
 // the page still groups and names agents; only the message box is missing,
 // since there is no safe way to type into a plain terminal window.
@@ -18,17 +20,19 @@ const { readRegistry } = require('./claude-live');
 const procs = require('./procs');
 const { Cmux } = require('./cmux');
 const { Tmux } = require('./tmux');
+const { Herdr } = require('./herdr');
 
 const MAX_TEXT = 4000;
 const err = (message, status) => Object.assign(new Error(message), { status });
 
 class Terminals {
-  constructor({ claudeDir, allowSend = false, interval = 4000, cmux = new Cmux(), tmux = new Tmux(), listAgents = procs.listAgents } = {}) {
+  constructor({ claudeDir, allowSend = false, interval = 4000, cmux = new Cmux(), tmux = new Tmux(), herdr = new Herdr(), listAgents = procs.listAgents } = {}) {
     this.registryDir = claudeDir ? path.join(claudeDir, 'sessions') : null;
     this.allowSend = allowSend;
     this.interval = interval;
     this.cmux = cmux;
     this.tmux = tmux;
+    this.herdr = herdr;
     this.listAgents = listAgents;
     this.live = new Map();   // Claude session id -> { pid, agent }
     this.procs = [];         // running agent CLIs
@@ -42,8 +46,12 @@ class Terminals {
       this.listAgents().catch(() => []),
       this.cmux ? this.cmux.refresh().catch(() => {}) : null,
       this.tmux ? this.tmux.refresh().catch(() => {}) : null,
+      this.herdr ? this.herdr.refresh().catch(() => {}) : null,
     ]);
-    this.procs = list;
+    // herdr's own view of its panes wins over the same process seen by ps.
+    const inHerdr = this.herdr?.procs || [];
+    const pids = new Set(inHerdr.map((p) => p.pid).filter(Boolean));
+    this.procs = [...inHerdr, ...list.filter((p) => !pids.has(p.pid))];
   }
 
   // active(): whether anyone is looking; when not, skip the work and check again later.
@@ -80,6 +88,7 @@ class Terminals {
     if (c && c.live) return { kind: 'cmux', tab: c.tab, group: c.group };
     const p = this.proc(s);
     if (!p) return null;
+    if (p.herdr) return { kind: 'herdr', tab: p.herdr.tab, group: p.herdr.group, pane: p.herdr.pane };
     const ct = this.cmux?.byTty?.(p.tty);
     if (ct) return { kind: 'cmux', tab: ct.tab, group: ct.group, at: ct };
     const tp = this.tmux?.pane(p.tty);
@@ -113,8 +122,9 @@ class Terminals {
     await this.refresh();
     if (this.sessions) this.match(this.sessions);
     const r = this.route(s);
-    if (!r) throw err('this session is not running in a cmux tab or tmux pane right now', 409);
+    if (!r) throw err('this session is not running in a cmux, tmux or herdr pane right now', 409);
     if (r.kind === 'cmux') await this.cmux.send(s, body, r.at);
+    else if (r.kind === 'herdr') await this.herdr.send(r.pane, body);
     else await this.tmux.send(r.pane, body);
   }
 }

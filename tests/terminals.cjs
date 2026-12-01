@@ -37,11 +37,11 @@ test('without cmux or tmux: running and the agent name still come through, no se
   fs.mkdirSync(path.join(dir, 'sessions'));
   fs.writeFileSync(path.join(dir, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'me', agent: 'db-agent' }));
   const none = { refresh: async () => {}, info: () => null, pane: () => null };
-  const term = new Terminals({ claudeDir: dir, allowSend: true, cmux: none, tmux: none, listAgents: async () => [] });
+  const term = new Terminals({ claudeDir: dir, allowSend: true, cmux: none, tmux: none, herdr: null, listAgents: async () => [] });
   await term.refresh();
   assert.deepEqual(term.info({ id: 'me' }), { running: true, role: 'db-agent', kind: null, tab: null, group: null, canSend: false });
   assert.equal(term.info({ id: 'other' }), null);
-  await assert.rejects(term.send({ id: 'me' }, 'hi'), /not running in a cmux tab or tmux pane/);
+  await assert.rejects(term.send({ id: 'me' }, 'hi'), /not running in a cmux, tmux or herdr pane/);
 });
 
 test('cmux: only the session currently in a tab is reachable; old records keep their workspace', () => {
@@ -76,7 +76,7 @@ else if (args.includes('tree')) process.stdout.write('{"windows":[]}');
   process.env.WMAD_CMUX_BIN = bin;
   t.after(() => { delete process.env.WMAD_CMUX_BIN; });
   const none = { refresh: async () => {}, pane: () => null };
-  const term = new Terminals({ allowSend: true, tmux: none, listAgents: async () => [] });
+  const term = new Terminals({ allowSend: true, tmux: none, herdr: null, listAgents: async () => [] });
   const text = 'echo `whoami` $HOME "q" \\n done';
   await term.send({ id: 'live' }, text);
   const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse).filter((a) => a[0] === 'send' || a[0] === 'send-key');
@@ -105,7 +105,7 @@ test('tmux: finds the pane by the process terminal and pastes into it', { skip: 
   const none = { refresh: async () => {}, info: () => null };
   // The process list as procs.js would report the agent in that pane.
   const listAgents = async () => [{ pid, tty, agent: 'claude', ids: [], cwd: dir }];
-  const term = new Terminals({ claudeDir: dir, allowSend: true, cmux: none, tmux: new Tmux(), listAgents });
+  const term = new Terminals({ claudeDir: dir, allowSend: true, cmux: none, tmux: new Tmux(), herdr: null, listAgents });
   await term.refresh();
   term.match([{ key: 'claude:sess', agent: 'claude', id: 'sess', cwd: dir }]);
   assert.deepEqual(term.info({ key: 'claude:sess', id: 'sess' }), { running: true, role: 'db-agent', kind: 'tmux', tab: 'db-agent', group: 'proj', canSend: true });
@@ -144,4 +144,58 @@ test('process list: agent CLIs with their terminal and session id; helpers and o
   // Two codex processes in one folder can't be told apart: neither is matched.
   const two = [...list, { pid: 18, tty: '/dev/ttys017', agent: 'codex', ids: [], cwd: '/w' }];
   assert.equal(match(sessions, two).has('codex:new'), false);
+});
+
+test('herdr: a snapshot alone names the pane and finds the session id (no ps needed, as on Windows)', () => {
+  const { fromSnapshot } = require('../src/herdr');
+  const snap = {
+    workspaces: [{ workspace_id: 'w1', label: 'eland-apps' }],
+    panes: [{ pane_id: 'w1:p1', workspace_id: 'w1', cwd: 'C:\\work\\eland-apps', label: 'db-agent' }],
+    agents: [{ agent: 'codex', pane_id: 'w1:p1', workspace_id: 'w1', cwd: 'C:\\work\\eland-apps' }],
+  };
+  const infos = new Map([['w1:p1', { foreground_processes: [
+    { pid: 4, argv: ['C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.exe', 'resume', '01a1bdae-33fc-76f0-849f-3944452783ed'], cwd: 'C:\\work\\eland-apps' },
+  ] }]]);
+  assert.deepEqual(fromSnapshot(snap, infos), [{
+    pid: 4, tty: null, agent: 'codex', ids: ['01a1bdae-33fc-76f0-849f-3944452783ed'], cwd: 'C:\\work\\eland-apps',
+    herdr: { pane: 'w1:p1', group: 'eland-apps', tab: 'db-agent' },
+  }]);
+});
+
+const hasHerdr = spawnSync('herdr', ['--version']).status === 0;
+test('herdr: finds the agent in a real pane and sends into it', { skip: !hasHerdr && 'herdr not installed' }, async (t) => {
+  const dir = tmp(t);
+  const session = `wmad-test-${process.pid}`;
+  const env = { ...process.env, HERDR_SESSION: session };
+  const h = (...a) => execFileSync('herdr', a, { env, encoding: 'utf8' });
+  const { spawn } = require('node:child_process');
+  const srv = spawn('herdr', ['server'], { env, stdio: 'ignore', detached: true }); srv.unref();
+  t.after(() => { try { h('server', 'stop'); } catch { /* gone */ } });
+  for (let i = 0; i < 40; i++) { try { h('status', 'server'); break; } catch { await new Promise((ok) => setTimeout(ok, 250)); } }
+  // A fake "claude" (cat under another name) with a session id on its command line.
+  fs.mkdirSync(path.join(dir, 'bin')); fs.symlinkSync('/bin/cat', path.join(dir, 'bin', 'claude'));
+  const sid = 'e68e0469-4429-4984-922f-73e5e8aa1863';
+  fs.writeFileSync(path.join(dir, sid), '');
+  h('workspace', 'create', '--cwd', dir, '--label', 'proj', '--no-focus');
+  await new Promise((ok) => setTimeout(ok, 800));
+  h('pane', 'run', 'w1:p1', `${path.join(dir, 'bin', 'claude')} - ${path.join(dir, sid)}`);
+  await new Promise((ok) => setTimeout(ok, 1500));
+  process.env.HERDR_SESSION = session;
+  t.after(() => { delete process.env.HERDR_SESSION; });
+  const none = { refresh: async () => {}, info: () => null, pane: () => null };
+  // listAgents: nothing, as on Windows. herdr alone has to be enough.
+  const term = new Terminals({ allowSend: true, cmux: none, tmux: none, listAgents: async () => [] });
+  // herdr notices the agent a moment after it starts.
+  let info = null;
+  for (let i = 0; i < 20 && !info; i++) {
+    await term.refresh();
+    term.match([{ key: `claude:${sid}`, agent: 'claude', id: sid, cwd: dir }]);
+    info = term.info({ key: `claude:${sid}`, id: sid });
+    if (!info) await new Promise((ok) => setTimeout(ok, 500));
+  }
+  assert.ok(info, 'herdr never reported the agent');
+  assert.equal(info.kind, 'herdr'); assert.equal(info.group, 'proj'); assert.equal(info.canSend, true);
+  await term.send({ key: `claude:${sid}`, id: sid }, 'hello `x` $y');
+  await new Promise((ok) => setTimeout(ok, 500));
+  assert.match(h('pane', 'read', 'w1:p1'), /hello `x` \$y/);
 });

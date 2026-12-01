@@ -821,7 +821,7 @@ const officeOf = (s) => {
   const base = state.officeBy === 'terminal' ? (s.term && s.term.group) || null : (s.office && s.office.name) || null;
   return base && s.machine ? `${s.machine.name} · ${base}` : base;
 };
-const outsideName = () => state.officeBy === 'terminal' ? 'cmux/tmux 밖' : '기타';
+const outsideName = () => state.officeBy === 'terminal' ? '터미널 그룹 밖' : '기타';
 const matchOffice = (s) => !state.office || (state.office === OUTSIDE ? !officeOf(s) : officeOf(s) === state.office);
 const matchAgent = (s) => matchOffice(s) && (!state.agents.length || state.agents.includes(s.agent));
 // One person per named agent in each office. Restarting an agent (or a new
@@ -1364,7 +1364,7 @@ function renderOffices() {
   const row = (v, label, n) => `<button class="${state.office === v ? 'on' : ''}" data-office="${esc(v)}" role="option" aria-selected="${state.office === v}">` +
     `<span class="lbl">${esc(label)}</span><small>${n}</small>${CHECK}</button>`;
   const by = (v, label) => `<button class="${state.officeBy === v ? 'on' : ''}" data-office-by="${v}" role="option" aria-selected="${state.officeBy === v}"><span class="lbl">${label}</span>${CHECK}</button>`;
-  const html = (hasGroups || hasMachines ? `${by('folder', '📁 프로젝트 폴더로 나누기')}${hasGroups ? by('terminal', '🪟 cmux 워크스페이스 · tmux 세션으로 나누기') : ''}${hasMachines ? by('machine', '💻 컴퓨터별로 나누기') : ''}<div class="setting-label">사무실</div>` : '')
+  const html = (hasGroups || hasMachines ? `${by('folder', '📁 프로젝트 폴더로 나누기')}${hasGroups ? by('terminal', '🪟 터미널 그룹(cmux · tmux · herdr)으로 나누기') : ''}${hasMachines ? by('machine', '💻 컴퓨터별로 나누기') : ''}<div class="setting-label">사무실</div>` : '')
     + row('', '전체', pool.length) + names.map((o) => row(o, o, count.get(o) || 0)).join('')
     + (count.get(OUTSIDE) ? row(OUTSIDE, outsideName(), count.get(OUTSIDE)) : '');
   const box = document.getElementById('officeList');
