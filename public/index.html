@@ -300,6 +300,7 @@
   .design-card .ico { font-size: 30px; line-height: 56px; }
   .design-card b { font-size: 12.5px; }
   .design-card small { font-size: 11px; color: var(--muted); }
+  .design-card small.upd { color: var(--tool); font-weight: 600; }
   .char-set { display: flex; gap: 10px; align-items: center; }
   .char-set img { width: 84px; height: 84px; object-fit: contain; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
   .char-set .meta { flex: 1; min-width: 0; }
@@ -1653,8 +1654,8 @@ async function renderDesign(note) {
   designBox.hidden = false;
   const card = (s) => `<button class="design-card${s.id === d.current ? ' on' : ''}" data-design="${esc(s.id)}">
       ${s.preview ? `<img src="${esc(s.preview)}" alt="">` : `<span class="ico">${esc(s.icon)}</span>`}
-      <b>${esc(s.name)}</b><small>${esc(s.note)}</small></button>`;
-  const add = (a) => `<button class="design-card add" data-scene-add="${esc(a.scene)}"><span class="ico">${esc(a.icon)}</span>
+      <b>${esc(s.name)}</b><small>${esc(s.note)}</small>${s.update ? `<small class="upd" data-scene-add="${esc(s.update)}">⬆ 새 버전 받기</small>` : ''}</button>`;
+  const add = (a) => `<button class="design-card add" data-scene-add="${esc(a.scene)}">${a.preview ? `<img src="${esc(a.preview)}" alt="">` : `<span class="ico">${esc(a.icon)}</span>`}
       <b>${esc(a.name)}</b><small>3D 테마 · ${Math.round((a.size || 0) / 1024)} KB 받기</small></button>`;
   designBox.innerHTML = `<h4>디자인 세트</h4>
     <p>고르면 사무실이 그 모양으로 바뀌어요. 2D 세트는 아래 캐릭터에서 세트 이름을 붙여 추가하고, 3D 테마는 여기서 받아요. 3D 에는 직접 넣은 캐릭터가 나오지 않아요.</p>
@@ -1663,15 +1664,15 @@ async function renderDesign(note) {
     <p id="designMsg" ${note ? '' : 'hidden'}>${esc(note || '')}</p>`;
 }
 designBox.addEventListener('click', async (e) => {
-  const pick = e.target.closest('[data-design]');
   const addBtn = e.target.closest('[data-scene-add]');
+  const pick = addBtn ? null : e.target.closest('[data-design]');
   if (pick) {
     const r = await fetch('/api/design/select', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'design', 'content-type': 'application/json' }, body: JSON.stringify({ id: pick.dataset.design }) }).catch(() => null);
     if (r && r.ok) location.reload(); else renderDesign('바꾸지 못했어요');
     return;
   }
   if (addBtn) {
-    addBtn.disabled = true; addBtn.querySelector('small').textContent = '받는 중…';
+    addBtn.disabled = true; (addBtn.querySelector('small') || addBtn).textContent = '받는 중…';
     const r = await fetch(`/api/scenes/install?id=${encodeURIComponent(addBtn.dataset.sceneAdd)}`, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'install' } }).catch(() => null);
     renderDesign(r && r.ok ? '받았어요. 위 목록에서 골라 주세요.' : '받지 못했어요. 인터넷 연결을 확인해 주세요.');
   }
