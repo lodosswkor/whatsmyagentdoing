@@ -70,9 +70,10 @@ class Herdr {
 
   // `pane run` pastes the text (bracketed when the app asks for it) and
   // presses Enter in one step.
-  async send(pane, text) {
-    await herdr(['pane', 'run', pane, text], 10000);
-  }
+  // [보내기 기능 비활성화 2026-12-01] 원격에서 명령이 새는 걸 막으려고 주석 처리. 되살리려면 git 태그 send-feature 참고.
+  // async send(pane, text) {
+    // await herdr(['pane', 'run', pane, text], 10000);
+  // }
 }
 
 module.exports = { Herdr, fromSnapshot };

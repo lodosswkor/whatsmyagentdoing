@@ -549,10 +549,12 @@
     <div class="side-pane" id="sideDetail" inert>
       <div class="side-head"><button class="icon-btn" id="sideBack"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><b id="detailTitle"></b></div>
       <div class="side-body" id="detailBody"></div>
+      <!-- [보내기 기능 비활성화 2026-12-01] 메시지 입력창 제거. 되살리려면 git 태그 send-feature 참고.
       <form class="compose" id="compose" hidden>
         <textarea id="composeText" rows="2" maxlength="4000" placeholder="에이전트에게 보낼 메시지"></textarea>
         <div class="row"><span class="to" id="composeTo"></span><button type="submit" id="composeSend">보내기</button></div>
       </form>
+      -->
     </div>
   </aside>
   <button class="side-tab" id="sideTab"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L3 12l6.5 6.5M21 12H4"/></svg><span id="sideTabCount"></span></button>
@@ -1537,36 +1539,39 @@ function renderDetail(scrollDown) {
 }
 const GEAR = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>';
 
-// The message box lives outside detailBody so a redraw never eats what you're typing.
-const composeEl = document.getElementById('compose');
-const composeText = document.getElementById('composeText');
-const composeTo = document.getElementById('composeTo');
-function renderCompose(s) {
-  const on = !!(s.term && s.term.canSend) && state.me?.role !== 'read';
-  if (composeEl.dataset.key !== s.key) { composeEl.dataset.key = s.key; composeText.value = ''; composeTo.textContent = ''; composeTo.classList.remove('err'); }
-  composeEl.hidden = !on;
-  if (on && !composeTo.classList.contains('err') && !composeEl.dataset.busy) composeTo.textContent = `→ ${s.term.tab ? [s.term.group, s.term.tab].filter(Boolean).join(' › ') : nameOf(s)}`;
-}
-composeEl.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const key = composeEl.dataset.key, text = composeText.value.trim();
-  if (!key || !text || composeEl.dataset.busy) return;
-  const btn = document.getElementById('composeSend');
-  composeEl.dataset.busy = '1'; btn.disabled = true;
-  composeTo.classList.remove('err'); composeTo.textContent = '보내는 중…';
-  let err = null;
-  try {
-    const r = await fetch('/api/send', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'send', 'content-type': 'application/json' }, body: JSON.stringify({ key, text }) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) err = d.error || `HTTP ${r.status}`;
-  } catch (x) { err = String(x.message || x); }
-  delete composeEl.dataset.busy; btn.disabled = false;
-  if (composeEl.dataset.key !== key) return;
-  if (err) { composeTo.classList.add('err'); composeTo.textContent = `못 보냈어요: ${err}`; return; }
-  composeText.value = '';
-  composeTo.textContent = '보냈어요 ✓';
-});
-composeText.addEventListener('input', () => { if (composeTo.classList.contains('err')) { composeTo.classList.remove('err'); composeTo.textContent = ''; } });
+// [보내기 기능 비활성화 2026-12-01] 원격에서 명령이 새는 걸 막으려고 주석 처리. 되살리려면 git 태그 send-feature 참고.
+function renderCompose() {} // 입력창 없음
+// // The message box lives outside detailBody so a redraw never eats what you're typing.
+// const composeEl = document.getElementById('compose');
+// const composeText = document.getElementById('composeText');
+// const composeTo = document.getElementById('composeTo');
+// function renderCompose(s) {
+//   const on = !!(s.term && s.term.canSend) && state.me?.role !== 'read';
+//   if (composeEl.dataset.key !== s.key) { composeEl.dataset.key = s.key; composeText.value = ''; composeTo.textContent = ''; composeTo.classList.remove('err'); }
+//   composeEl.hidden = !on;
+//   if (on && !composeTo.classList.contains('err') && !composeEl.dataset.busy) composeTo.textContent = `→ ${s.term.tab ? [s.term.group, s.term.tab].filter(Boolean).join(' › ') : nameOf(s)}`;
+// }
+// composeEl.addEventListener('submit', async (e) => {
+//   e.preventDefault();
+//   const key = composeEl.dataset.key, text = composeText.value.trim();
+//   if (!key || !text || composeEl.dataset.busy) return;
+//   const btn = document.getElementById('composeSend');
+//   composeEl.dataset.busy = '1'; btn.disabled = true;
+//   composeTo.classList.remove('err'); composeTo.textContent = '보내는 중…';
+//   let err = null;
+//   try {
+//     const r = await fetch('/api/send', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'send', 'content-type': 'application/json' }, body: JSON.stringify({ key, text }) });
+//     const d = await r.json().catch(() => ({}));
+//     if (!r.ok || !d.ok) err = d.error || `HTTP ${r.status}`;
+//   } catch (x) { err = String(x.message || x); }
+//   delete composeEl.dataset.busy; btn.disabled = false;
+//   if (composeEl.dataset.key !== key) return;
+//   if (err) { composeTo.classList.add('err'); composeTo.textContent = `못 보냈어요: ${err}`; return; }
+//   composeText.value = '';
+//   composeTo.textContent = '보냈어요 ✓';
+// });
+// composeText.addEventListener('input', () => { if (composeTo.classList.contains('err')) { composeTo.classList.remove('err'); composeTo.textContent = ''; } });
+
 // Who is looking: 'local' (this Mac), 'full' or 'read' (a remote link). A
 // read-only link sees no message box, rename or hide; the server refuses them anyway.
 state.me = { role: 'local', canSend: false };
@@ -1617,8 +1622,7 @@ async function renderRemote() {
   } else {
     const box = (kind, title, note) => `<div class="link"><b>${title}</b><p>${note}</p><canvas class="qr" data-qr="${kind}"></canvas>
       <div class="row"><button data-copy-link="${kind}">링크 복사</button><button data-remote="rotate" data-kind="${kind}">새 링크로 바꾸기</button></div></div>`;
-    html += box('full', '전체 권한', r.canSend ? '상태·대화 보기, 메시지 보내기' : '상태·대화 보기 (보내기는 <code>--allow-send</code>로 켜기)');
-    html += box('read', '읽기 전용', '상태·대화만 보기. 보내기·이름 바꾸기 불가');
+    html += box('read', '원격 링크 (읽기 전용)', '다른 기기에서는 상태·대화 보기만 돼요. 메시지 보내기는 이 컴퓨터에서만 할 수 있어요.');
     html += '<p>링크는 열쇠예요. 남에게 보내지 마세요. 새 링크로 바꾸면 이전 링크로 연결된 기기는 모두 끊겨요.</p>';
     html += '<div class="row"><button data-remote="disable">원격 접속 끄기</button></div>';
   }
@@ -1686,10 +1690,10 @@ async function renderMachines() {
   machinesBox.hidden = false;
   const ago = (t) => { if (!t) return '—'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '방금' : `${m}분 전`; };
   const rows = r.machines.map((m) => `<div class="link"><b>💻 ${esc(m.name)} ${m.ok ? '🟢' : '🔴'}</b>
-      <p>${m.ok ? `에이전트 ${m.count}명 · ${m.role === 'read' ? '읽기 전용' : '보내기 가능'} · ${ago(m.at)}` : `연결 안 됨: ${esc(m.error || '확인 중')}`}<br><code>${esc(m.url)}</code></p>
+      <p>${m.ok ? `에이전트 ${m.count}명 · 보기 전용 · ${ago(m.at)}` : `연결 안 됨: ${esc(m.error || '확인 중')}`}<br><code>${esc(m.url)}</code></p>
       <div class="row"><button data-machine-remove="${esc(m.id)}">빼기</button></div></div>`).join('');
   machinesBox.innerHTML = `<h4>다른 컴퓨터 (이 컴퓨터: ${esc(r.self)})</h4>
-    <p>다른 컴퓨터의 설정 → 원격 접속에서 링크를 복사해 넣으면 이 화면에 함께 보여요. 보기만 하려면 읽기 전용 링크를 넣으세요.</p>
+    <p>다른 컴퓨터의 설정 → 원격 접속에서 링크를 복사해 넣으면 이 화면에 함께 보여요. 보기만 돼요. 메시지는 각 컴퓨터에서 보내요.</p>
     ${rows}
     <div class="link"><b>컴퓨터 추가</b>
       <input id="machineName" placeholder="이름 (예: 집 Mac)" maxlength="30" style="width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
@@ -1733,11 +1737,12 @@ function confirmRotate(b) {
   return false;
 }
 
-// Cmd/Ctrl+Enter sends; plain Enter is a new line (phones have no modifier keys, use the button).
-composeText.addEventListener('keydown', (e) => {
-  e.stopPropagation();
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); composeEl.requestSubmit(); }
-});
+// [보내기 기능 비활성화 2026-12-01] 입력창이 없으니 단축키도 주석 처리.
+// // Cmd/Ctrl+Enter sends; plain Enter is a new line (phones have no modifier keys, use the button).
+// composeText.addEventListener('keydown', (e) => {
+//   e.stopPropagation();
+//   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); composeEl.requestSubmit(); }
+// });
 
 async function loadConvo(s) {
   const key = s.key, at = s.lastEventAt;

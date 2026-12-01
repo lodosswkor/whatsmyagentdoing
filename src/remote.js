@@ -78,14 +78,15 @@ function same(a, b) {
   return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-// Which link a token belongs to: 'full', 'read' or null.
+// Remote access is look-only: every remote link is 'read', whichever token
+// it carries (older "full" links keep working, without sending). Sending
+// to agents happens only from this computer itself (role 'local').
 function roleOf(t, opts) {
-  if (same(t, opts.remoteToken)) return 'full';
-  if (same(t, opts.remoteReadToken)) return 'read';
+  if (same(t, opts.remoteToken) || same(t, opts.remoteReadToken)) return 'read';
   return null;
 }
 
-// Who is asking: 'local' (this machine), 'full' or 'read' (a remote link).
+// Who is asking: 'local' (this machine) or 'read' (a remote link).
 // null: a response (403, 401 or the cookie redirect) was already sent.
 function gate(req, res, url, opts) {
   if (isLocal(req)) return 'local';

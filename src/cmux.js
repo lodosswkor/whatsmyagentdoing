@@ -119,16 +119,17 @@ class Cmux {
   // Paste the text into the session's tab, then press Enter.
   // No --force: cmux refuses when someone is typing there or a permission
   // dialog is open, and that refusal goes back to the page.
-  async send(s, body, at) {
-    const r = at || this.record(s);
-    if (!r || !(at || r.live)) throw Object.assign(new Error('this session is not running in a cmux tab right now'), { status: 409 });
-    const where = ['--workspace', r.workspace, '--surface', r.surface];
-    await run(['send', ...where, '--paste', '--', body]);
-    // Give the agent's input box a moment to take the paste before submitting
-    // (1s is what the cmux dispatch scripts use on these same tabs).
-    await new Promise((ok) => setTimeout(ok, 1000));
-    await run(['send-key', ...where, 'enter']);
-  }
+  // [보내기 기능 비활성화 2026-12-01] 원격에서 명령이 새는 걸 막으려고 주석 처리. 되살리려면 git 태그 send-feature 참고.
+  // async send(s, body, at) {
+    // const r = at || this.record(s);
+    // if (!r || !(at || r.live)) throw Object.assign(new Error('this session is not running in a cmux tab right now'), { status: 409 });
+    // const where = ['--workspace', r.workspace, '--surface', r.surface];
+    // await run(['send', ...where, '--paste', '--', body]);
+    // // Give the agent's input box a moment to take the paste before submitting
+    // // (1s is what the cmux dispatch scripts use on these same tabs).
+    // await new Promise((ok) => setTimeout(ok, 1000));
+    // await run(['send-key', ...where, 'enter']);
+  // }
 }
 
 module.exports = { Cmux, parseSessions, parseTree, isLive };

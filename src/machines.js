@@ -101,7 +101,7 @@ class Machines {
       if (!st || !st.sessions) continue;
       if (!st.ok && Date.now() - (st.at || 0) > 60_000) continue;
       for (const s of st.sessions) {
-        const term = s.term ? { ...s.term, canSend: !!s.term.canSend && st.role !== 'read' } : s.term;
+        const term = s.term ? { ...s.term, canSend: false } : s.term; // 보내기 기능 비활성화
         out.push({ ...s, key: `${PREFIX}${m.id}:${s.key}`, term, machine: { id: m.id, name: m.name, stale: !st.ok } });
       }
     }
@@ -146,17 +146,18 @@ class Machines {
     return r.ok ? (await r.json()).messages || [] : null;
   }
 
-  async send(key, text) {
-    const f = this.find(key);
-    if (!f) throw Object.assign(new Error('no such computer'), { status: 404 });
-    const r = await this.call(f.machine, '/api/send', {
-      method: 'POST', timeout: 20000,
-      headers: { 'x-whatsmyagentdoing': 'send', 'content-type': 'application/json' },
-      body: JSON.stringify({ key: f.key, text }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) throw Object.assign(new Error(`${f.machine.name}: ${d.error || `HTTP ${r.status}`}`), { status: r.status === 403 ? 403 : 502 });
-  }
+  // [보내기 기능 비활성화 2026-12-01] 원격에서 명령이 새는 걸 막으려고 주석 처리. 되살리려면 git 태그 send-feature 참고.
+  // async send(key, text) {
+    // const f = this.find(key);
+    // if (!f) throw Object.assign(new Error('no such computer'), { status: 404 });
+    // const r = await this.call(f.machine, '/api/send', {
+      // method: 'POST', timeout: 20000,
+      // headers: { 'x-whatsmyagentdoing': 'send', 'content-type': 'application/json' },
+      // body: JSON.stringify({ key: f.key, text }),
+    // });
+    // const d = await r.json().catch(() => ({}));
+    // if (!r.ok || !d.ok) throw Object.assign(new Error(`${f.machine.name}: ${d.error || `HTTP ${r.status}`}`), { status: r.status === 403 ? 403 : 502 });
+  // }
 }
 
 module.exports = { Machines, parseLink, splitKey };

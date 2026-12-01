@@ -37,7 +37,6 @@ Options:
   --remove-scene <id>  Delete a downloaded scene
   --remote          Allow other devices (e.g. your phone over Tailscale) with an access token
   --host <addr>     Address to listen on (default 127.0.0.1; anything else turns on --remote)
-  --allow-send      Let the page type messages into an agent's cmux tab or tmux pane
   --install-hook    Optional: add a Claude Code hook so permission prompts show "Waiting for you"
   --uninstall-hook  Remove that hook again
   -h, --help        Show this help
@@ -90,7 +89,8 @@ function parseArgs(argv) {
     else if (a === '--remote') o.remote = true;
     else if (a === '--host') o.host = argv[++i];
     else if (a.startsWith('--host=')) o.host = a.slice(7);
-    else if (a === '--allow-send') o.allowSend = true;
+    // 보내기 기능 비활성화: --allow-send 는 받지만 아무것도 켜지 않음 (예전 실행 명령이 깨지지 않게)
+    else if (a === '--allow-send') console.error('--allow-send: 메시지 보내기 기능은 꺼져 있어요 (보안상 비활성화).');
     else if (a === '--hook') o.hook = true;
     else if (a === '--install-hook') o.installHook = true;
     else if (a === '--uninstall-hook') o.uninstallHook = true;
@@ -263,7 +263,7 @@ async function main() {
   if (o.remote) { o.remoteToken = remote.loadToken('full'); o.remoteReadToken = remote.loadToken('read'); }
   // Pollers run only while someone is looking (o.viewing is set by the server).
   const active = () => !o.viewing || o.viewing();
-  if (!o.demo) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: o.allowSend }).start(active);
+  if (!o.demo) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: false }).start(active); // 보내기 기능 비활성화
   if (!o.demo) o.machines = new Machines().start(active);
 
   const watcher = (o.demo ? new DemoWatcher() : new Watcher({ hours: o.hours, ompDir: o.ompDir })).start();
@@ -297,7 +297,6 @@ async function main() {
       const what = o.demo ? 'demo team' : `${n} session${n === 1 ? '' : 's'} in the last ${o.hours}h`;
       console.log(`whatsmyagentdoing v${updater.localVersion()} → ${url}  (${what}, Ctrl+C to stop)`);
       if (o.remote) openTailnet(server, o, port).then((ip) => printRemote(port, o, ip));
-      if (o.allowSend) console.log('Sending to cmux tabs / tmux panes is ON (--allow-send).');
       printUpdateHint();
       if (o.open) openBrowser(openUrl);
     });

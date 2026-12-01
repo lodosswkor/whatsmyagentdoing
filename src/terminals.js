@@ -109,24 +109,25 @@ class Terminals {
       kind: r?.kind || (c ? 'cmux' : null),
       tab: r?.tab || null,
       group: r?.group || c?.group || null,
-      canSend: this.allowSend && !!r,
+      canSend: false, // 보내기 기능 비활성화 (원래: this.allowSend && !!r)
     };
   }
 
-  async send(s, text) {
-    if (!this.allowSend) throw err('sending is off (start with --allow-send)', 403);
-    const body = String(text || '').replace(/\r\n?/g, '\n').trim();
-    if (!body) throw err('empty message', 400);
-    if (body.length > MAX_TEXT) throw err(`message longer than ${MAX_TEXT} characters`, 400);
-    // Look again right before sending; the cached lists can be seconds old.
-    await this.refresh();
-    if (this.sessions) this.match(this.sessions);
-    const r = this.route(s);
-    if (!r) throw err('this session is not running in a cmux, tmux or herdr pane right now', 409);
-    if (r.kind === 'cmux') await this.cmux.send(s, body, r.at);
-    else if (r.kind === 'herdr') await this.herdr.send(r.pane, body);
-    else await this.tmux.send(r.pane, body);
-  }
+  // [보내기 기능 비활성화 2026-12-01] 원격에서 명령이 새는 걸 막으려고 주석 처리. 되살리려면 git 태그 send-feature 참고.
+  // async send(s, text) {
+    // if (!this.allowSend) throw err('sending is off (start with --allow-send)', 403);
+    // const body = String(text || '').replace(/\r\n?/g, '\n').trim();
+    // if (!body) throw err('empty message', 400);
+    // if (body.length > MAX_TEXT) throw err(`message longer than ${MAX_TEXT} characters`, 400);
+    // // Look again right before sending; the cached lists can be seconds old.
+    // await this.refresh();
+    // if (this.sessions) this.match(this.sessions);
+    // const r = this.route(s);
+    // if (!r) throw err('this session is not running in a cmux, tmux or herdr pane right now', 409);
+    // if (r.kind === 'cmux') await this.cmux.send(s, body, r.at);
+    // else if (r.kind === 'herdr') await this.herdr.send(r.pane, body);
+    // else await this.tmux.send(r.pane, body);
+  // }
 }
 
 module.exports = { Terminals, MAX_TEXT };

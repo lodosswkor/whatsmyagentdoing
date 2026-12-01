@@ -49,16 +49,14 @@ test('merges only the other computer\'s own sessions, under its name; links stay
   const list = ms.sessions();
   assert.deepEqual(list.map((s) => s.key), [`m:${m.id}:claude:a`]);
   assert.equal(list[0].machine.name, '집 Mac');
-  assert.equal(list[0].term.canSend, true);
+  assert.equal(list[0].term.canSend, false, 'sending is switched off');
   assert.equal(JSON.stringify(ms.summary()).includes('TOKEN'), false, 'summary never carries the link');
   const saved = path.join(home, '.whatsmyagentdoing', 'machines.json');
   assert.equal(fs.statSync(saved).mode & 0o777, 0o600);
-  // Messages and conversations go to that computer with its key.
+  // Conversations come from that computer with its key; nothing is ever sent there.
   assert.deepEqual(await ms.transcript(`m:${m.id}:claude:a`), [{ role: 'user', text: 'claude:a' }]);
-  await ms.send(`m:${m.id}:claude:a`, 'hi `x`');
-  const sent = r.calls.find((c) => c.url.endsWith('/api/send'));
-  assert.deepEqual(JSON.parse(sent.init.body), { key: 'claude:a', text: 'hi `x`' });
-  assert.equal(sent.init.headers['x-whatsmyagentdoing'], 'send');
+  assert.equal(ms.send, undefined);
+  assert.equal(r.calls.some((c) => c.url.endsWith('/api/send')), false);
   ms.remove(m.id);
   assert.deepEqual(ms.sessions(), []);
 });
@@ -69,7 +67,6 @@ test('a read-only link shows agents but never offers sending', async () => {
   const m = ms.add('서버', 'https://srv.ts.net/?token=TOKEN');
   await ms.refresh();
   assert.equal(ms.sessions()[0].term.canSend, false);
-  await assert.rejects(ms.send(`m:${m.id}:claude:a`, 'hi'), /서버: HTTP 403/);
   ms.remove(m.id);
 });
 

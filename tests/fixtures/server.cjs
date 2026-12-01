@@ -78,7 +78,7 @@ async function remoteScenario() {
   const page = await request('/api/sessions', phone, { headers: cookie });
   assert.equal(page.status, 200);
   const rows = JSON.parse(page.body).sessions;
-  assert.equal(rows.find(r => r.id === 'live-1').term.canSend, true);
+  assert.equal(rows.find(r => r.id === 'live-1').term.canSend, true, 'stub value passes through');
   assert.equal(rows.find(r => r.id === 'gone-1').term.canSend, false);
   assert.equal(rows.find(r => r.id === 'live-1').role, 'orchestrator-agent');
   assert.equal(rows.find(r => r.id === 'live-1').term.role, undefined);
@@ -87,24 +87,22 @@ async function remoteScenario() {
   for (const url of ['/api/shutdown', '/api/update', '/api/float']) {
     assert.equal((await request(url, phone, { method: 'POST', headers: { ...cookie, 'x-whatsmyagentdoing': 'stop' } })).status, 403, url);
   }
-  // Sending needs the token and the custom header, and only reaches a live tab.
-  const send = (key, text, headers) => request('/api/send', phone, {
+  // Sending is switched off entirely (security): no route, from anywhere.
+  const send = (key, text, headers, host = phone) => request('/api/send', host, {
     method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ key, text }),
   });
   assert.equal((await send('claude:live-1', 'hi', { 'x-whatsmyagentdoing': 'send' })).status, 401);
-  assert.equal((await send('claude:live-1', 'hi', cookie)).status, 403);
-  assert.equal((await send('claude:gone-1', 'hi', { ...cookie, 'x-whatsmyagentdoing': 'send' })).status, 409);
-  assert.equal((await send('claude:nope', 'hi', { ...cookie, 'x-whatsmyagentdoing': 'send' })).status, 404);
-  const text = 'run `ls $HOME` \\ "quoted"';
-  const ok = await send('claude:live-1', text, { ...cookie, 'x-whatsmyagentdoing': 'send' });
-  assert.equal(ok.status, 200, String(ok.body));
-  assert.deepEqual(sent, [['live-1', text]]);
-  // Other computers' agents are merged in; their conversation and messages are relayed.
+  assert.equal((await send('claude:live-1', 'hi', { ...cookie, 'x-whatsmyagentdoing': 'send' })).status, 403);
+  assert.equal((await send('claude:live-1', 'hi', { 'x-whatsmyagentdoing': 'send' }, 'localhost')).status, 404);
+  assert.equal((await send('m:home:claude:h1', 'hi', { 'x-whatsmyagentdoing': 'send' }, 'localhost')).status, 404);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(JSON.parse((await request('/api/me', phone, { headers: cookie })).body), { role: 'read', canSend: false });
+  assert.deepEqual(JSON.parse((await request('/api/me')).body), { role: 'local', canSend: false });
+  // Other computers' agents are merged in; their conversation is relayed.
   const merged = JSON.parse((await request('/api/sessions', phone, { headers: cookie })).body).sessions;
   assert.equal(merged.find((r) => r.key === 'm:home:claude:h1').machine.name, '집 Mac');
   assert.match(String((await request('/api/transcript?key=m:home:claude:h1', phone, { headers: cookie })).body), /from home/);
-  assert.equal((await send('m:home:claude:h1', 'hi home', { ...cookie, 'x-whatsmyagentdoing': 'send' })).status, 200);
-  assert.deepEqual(relayed, [['m:home:claude:h1', 'hi home']]);
+  assert.deepEqual(relayed, []);
   // Adding or listing computers (their links) is for this machine only.
   assert.equal((await request('/api/machines', phone, { headers: cookie })).status, 403);
   // So is changing the characters.
@@ -117,9 +115,8 @@ async function remoteScenario() {
   assert.equal((await request('/api/transcript?key=claude:live-1', phone, { headers: ro })).status, 200);
   assert.deepEqual(JSON.parse((await request('/api/me', phone, { headers: ro })).body), { role: 'read', canSend: false });
   assert.equal((await send('claude:live-1', 'hi', { ...ro, 'x-whatsmyagentdoing': 'send' })).status, 403);
-  assert.equal((await send('m:home:claude:h1', 'hi', { ...ro, 'x-whatsmyagentdoing': 'send' })).status, 403);
   assert.equal((await request('/api/rename?key=claude:live-1&name=x', phone, { method: 'POST', headers: { ...ro, 'x-whatsmyagentdoing': 'rename' } })).status, 403);
-  assert.equal(sent.length, 1, 'nothing sent through the read-only link');
+  assert.equal(sent.length, 0, 'nothing is ever sent');
   const roLink = await request(`/?token=${READ}`, phone);
   assert.equal(roLink.status, 302);
   // Handing out links (and rotating them) is for this machine only.
@@ -127,10 +124,10 @@ async function remoteScenario() {
     assert.equal((await request(url, phone, { method, headers: { ...cookie, 'x-whatsmyagentdoing': 'remote' } })).status, 403, url);
   }
   assert.equal(JSON.parse((await request('/api/me')).body).role, 'local');
-  // Rotating the read-only link cuts off devices using it; the full link keeps working.
-  assert.equal((await request('/api/remote/rotate?kind=read', 'localhost', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'remote' } })).status, 200);
+  // A new link retires every old one (both the read and the old "full" token).
+  assert.equal((await request('/api/remote/rotate', 'localhost', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'remote' } })).status, 200);
   assert.equal((await request('/api/sessions', phone, { headers: ro })).status, 401);
-  assert.equal((await request('/api/sessions', phone, { headers: cookie })).status, 200);
+  assert.equal((await request('/api/sessions', phone, { headers: cookie })).status, 401);
   // This machine itself still needs nothing.
   assert.equal((await request('/api/sessions')).status, 200);
 }

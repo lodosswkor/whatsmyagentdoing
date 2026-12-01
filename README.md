@@ -240,10 +240,10 @@ Browser development checks require Node.js 20+ (the dashboard itself still runs 
 
 MIT. 3D models in `assets/kenney/` are by [Kenney](https://kenney.nl), released under CC0 (see the license files there).
 
-## Offices, agent names, phone access and sending (this fork)
+## Offices, agent names, phone access (this fork)
 
 ```bash
-node bin/cli.js --remote --allow-send --no-open   # then: tailscale serve --bg 4545
+node bin/cli.js --remote --no-open   # then: tailscale serve --bg 4545
 ```
 
 - **Offices.** One office per project folder (the git repository a session runs in) by default; pick an office from the 🏢 menu or pin one with `?office=<name>`. With cmux or tmux you can split by cmux workspace / tmux session instead (`?by=terminal`).
@@ -252,9 +252,9 @@ node bin/cli.js --remote --allow-send --no-open   # then: tailscale serve --bg 4
   - Claude Code's own registry (`~/.claude/sessions/*.json`, never the `.key` files) for live Claude sessions and their agent names;
   - the process list for running Claude, Codex, OpenCode, Hermes, Gemini and Grok CLIs: their terminal, folder and any session id on the command line. Without an id, a process belongs to the newest session of that agent in its folder, and only when it is the only such process there;
   - cmux (hook records, tabs), tmux (panes) and [herdr](https://herdr.dev) (panes, from its own API — so it also works on Windows) when present.
-- `--allow-send` adds a message box to a session's details. The text is pasted into that session's cmux tab, tmux pane or herdr pane, then Enter. In a plain terminal window there is no safe way to type, so no box. cmux refuses (and the page says so) when you have a draft there or a permission dialog is open.
-- **Remote access (Settings → 원격 접속, on this Mac only).** Turn it on there (or start with `--remote`; the choice is remembered), run `tailscale serve --bg 4545` once, then scan a QR code on your phone. Two links: **full** (look and send) and **read-only** (look only: no sending, renaming or hiding; the server refuses them). "새 링크로 바꾸기" rotates a link and cuts off every device on the old one. Opening a link once sets a cookie and drops the token from the address bar. Requests from this machine to localhost need nothing, as before.
-- **Several computers in one office (Settings → 다른 컴퓨터).** Run this fork with remote access on each computer, copy a link from one computer's Settings → 원격 접속, and add it on another. Its agents join this page (split offices by computer from the 🏢 menu); conversations and messages are relayed to the computer the agent runs on. A read-only link shows them without the message box. Links are kept in `~/.whatsmyagentdoing/machines.json` (mode 600) and never sent to the page.
+- **Sending messages to agents is switched off** (security: one leaked link should never be able to type into an agent). The code is commented out; the last version with it is tagged `send-feature`. `--allow-send` is still accepted but does nothing.
+- **Remote access (Settings → 원격 접속, on this Mac only).** Turn it on there (or start with `--remote`; the choice is remembered), run `tailscale serve --bg 4545` once, then scan a QR code on your phone. Remote access is **read-only**: other devices can look at agents and conversations, nothing else (no renaming or hiding either; the server refuses them). "새 링크로 바꾸기" rotates a link and cuts off every device on the old one. Opening a link once sets a cookie and drops the token from the address bar. Requests from this machine to localhost need nothing, as before.
+- **Several computers in one office (Settings → 다른 컴퓨터).** Run this fork with remote access on each computer, copy a link from one computer's Settings → 원격 접속, and add it on another. Its agents join this page (split offices by computer from the 🏢 menu); conversations are fetched from the computer the agent runs on. Links are kept in `~/.whatsmyagentdoing/machines.json` (mode 600) and never sent to the page.
 - **Characters from Settings → 캐릭터 (this computer only).** Upload a direction sheet and a walk sheet (PNG, JPG or WebP; see CHARACTERS.md for the layout), say how many characters are on it, and it is added to `assets/chars/chars.json`. Remove sets or switch back to the built-in characters there too; reload the page to see the change.
 - **Light when nobody is looking.** The terminal, process and computer pollers run only while a page (or another computer) is watching.
 - `--host <addr>` listens beyond loopback (e.g. your Tailscale IP) and always turns `--remote` on.

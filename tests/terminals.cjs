@@ -41,7 +41,7 @@ test('without cmux or tmux: running and the agent name still come through, no se
   await term.refresh();
   assert.deepEqual(term.info({ id: 'me' }), { running: true, role: 'db-agent', kind: null, tab: null, group: null, canSend: false });
   assert.equal(term.info({ id: 'other' }), null);
-  await assert.rejects(term.send({ id: 'me' }, 'hi'), /not running in a cmux, tmux or herdr pane/);
+  assert.equal(term.send, undefined, 'sending is switched off');
 });
 
 test('cmux: only the session currently in a tab is reachable; old records keep their workspace', () => {
@@ -62,34 +62,14 @@ test('cmux: only the session currently in a tab is reachable; old records keep t
   assert.deepEqual(c.info({ id: 'old' }), { live: false, tab: null, group: 'ELAND-APPS' });
 });
 
-test('cmux: send pastes the text unchanged, then presses Enter', async (t) => {
-  const dir = tmp(t);
-  const log = path.join(dir, 'calls.jsonl');
-  const bin = path.join(dir, 'cmux');
-  fs.writeFileSync(path.join(dir, 'sessions.json'), JSON.stringify({ sessions: [row('live', 'S1')] }));
-  fs.writeFileSync(bin, `#!/usr/bin/env node
-const fs = require('fs'); const args = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');
-if (args[0] === 'sessions') process.stdout.write(fs.readFileSync(${JSON.stringify(path.join(dir, 'sessions.json'))}));
-else if (args.includes('tree')) process.stdout.write('{"windows":[]}');
-`, { mode: 0o755 });
-  process.env.WMAD_CMUX_BIN = bin;
-  t.after(() => { delete process.env.WMAD_CMUX_BIN; });
-  const none = { refresh: async () => {}, pane: () => null };
-  const term = new Terminals({ allowSend: true, tmux: none, herdr: null, listAgents: async () => [] });
-  const text = 'echo `whoami` $HOME "q" \\n done';
-  await term.send({ id: 'live' }, text);
-  const calls = fs.readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse).filter((a) => a[0] === 'send' || a[0] === 'send-key');
-  assert.deepEqual(calls, [
-    ['send', '--workspace', 'WS', '--surface', 'S1', '--paste', '--', text],
-    ['send-key', '--workspace', 'WS', '--surface', 'S1', 'enter'],
-  ]);
-  await assert.rejects(new Terminals({ allowSend: false }).send({ id: 'live' }, 'hi'), /--allow-send/);
-  await assert.rejects(term.send({ id: 'live' }, '   '), /empty/);
+test('sending is switched off in every bridge', () => {
+  const { Herdr } = require('../src/herdr');
+  const { Machines } = require('../src/machines');
+  for (const C of [Terminals, Cmux, Tmux, Herdr, Machines]) assert.equal(C.prototype.send, undefined, C.name);
 });
 
 const hasTmux = spawnSync('tmux', ['-V']).status === 0;
-test('tmux: finds the pane by the process terminal and pastes into it', { skip: !hasTmux && 'tmux not installed' }, async (t) => {
+test('tmux: finds the pane by the process terminal', { skip: !hasTmux && 'tmux not installed' }, async (t) => {
   const dir = tmp(t);
   const sock = path.join(dir, 'sock');
   const tm = (...a) => execFileSync('tmux', ['-S', sock, ...a], { encoding: 'utf8' });
@@ -108,10 +88,7 @@ test('tmux: finds the pane by the process terminal and pastes into it', { skip: 
   const term = new Terminals({ claudeDir: dir, allowSend: true, cmux: none, tmux: new Tmux(), herdr: null, listAgents });
   await term.refresh();
   term.match([{ key: 'claude:sess', agent: 'claude', id: 'sess', cwd: dir }]);
-  assert.deepEqual(term.info({ key: 'claude:sess', id: 'sess' }), { running: true, role: 'db-agent', kind: 'tmux', tab: 'db-agent', group: 'proj', canSend: true });
-  await term.send({ key: 'claude:sess', id: 'sess' }, 'hello `x` $y');
-  await new Promise((ok) => setTimeout(ok, 300));
-  assert.match(tm('capture-pane', '-p', '-t', 'proj'), /hello `x` \$y/);
+  assert.deepEqual(term.info({ key: 'claude:sess', id: 'sess' }), { running: true, role: 'db-agent', kind: 'tmux', tab: 'db-agent', group: 'proj', canSend: false });
 });
 
 test('process list: agent CLIs with their terminal and session id; helpers and one-shots skipped', () => {
@@ -163,7 +140,7 @@ test('herdr: a snapshot alone names the pane and finds the session id (no ps nee
 });
 
 const hasHerdr = spawnSync('herdr', ['--version']).status === 0;
-test('herdr: finds the agent in a real pane and sends into it', { skip: !hasHerdr && 'herdr not installed' }, async (t) => {
+test('herdr: finds the agent in a real pane', { skip: !hasHerdr && 'herdr not installed' }, async (t) => {
   const dir = tmp(t);
   const session = `wmad-test-${process.pid}`;
   const env = { ...process.env, HERDR_SESSION: session };
@@ -194,8 +171,5 @@ test('herdr: finds the agent in a real pane and sends into it', { skip: !hasHerd
     if (!info) await new Promise((ok) => setTimeout(ok, 500));
   }
   assert.ok(info, 'herdr never reported the agent');
-  assert.equal(info.kind, 'herdr'); assert.equal(info.group, 'proj'); assert.equal(info.canSend, true);
-  await term.send({ key: `claude:${sid}`, id: sid }, 'hello `x` $y');
-  await new Promise((ok) => setTimeout(ok, 500));
-  assert.match(h('pane', 'read', 'w1:p1'), /hello `x` \$y/);
+  assert.equal(info.kind, 'herdr'); assert.equal(info.group, 'proj'); assert.equal(info.canSend, false);
 });

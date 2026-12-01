@@ -44,12 +44,13 @@ class Tmux {
 
   // Bracketed paste keeps a multi-line message as one prompt instead of
   // submitting at every newline; then Enter submits it.
-  async send(pane, text) {
-    await tmux(['load-buffer', '-b', 'wmad-send', '-'], { input: text });
-    await tmux(['paste-buffer', '-p', '-d', '-b', 'wmad-send', '-t', pane]);
-    await new Promise((ok) => setTimeout(ok, 1000));
-    await tmux(['send-keys', '-t', pane, 'Enter']);
-  }
+  // [보내기 기능 비활성화 2026-12-01] 원격에서 명령이 새는 걸 막으려고 주석 처리. 되살리려면 git 태그 send-feature 참고.
+  // async send(pane, text) {
+    // await tmux(['load-buffer', '-b', 'wmad-send', '-'], { input: text });
+    // await tmux(['paste-buffer', '-p', '-d', '-b', 'wmad-send', '-t', pane]);
+    // await new Promise((ok) => setTimeout(ok, 1000));
+    // await tmux(['send-keys', '-t', pane, 'Enter']);
+  // }
 }
 
 module.exports = { Tmux };

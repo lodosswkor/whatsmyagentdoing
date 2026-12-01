@@ -504,27 +504,28 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
         },
         (e) => { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: String(e.message || e) })); },
       );
-    } else if (url.pathname === '/api/send' && req.method === 'POST') {
-      // Type a message into the agent's cmux tab or tmux pane. Off unless --allow-send.
-      if (req.headers['x-whatsmyagentdoing'] !== 'send' || !opts.terminals) { res.writeHead(403).end(); return; }
-      readJson(req, 64 * 1024).then(async (b) => {
-        const key = String(b.key || '').slice(0, 400);
-        // Another computer's agent: that computer types it into its own terminal.
-        if (opts.machines?.find(key)) {
-          await opts.machines.send(key, b.text);
-          res.writeHead(200, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ ok: true }));
-          return;
-        }
-        const s = watcher.sessions().find((x) => `${x.agent}:${x.id}` === key);
-        if (!s) throw Object.assign(new Error('no such session'), { status: 404 });
-        await opts.terminals.send({ ...s, key }, b.text);
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
-      }).catch((e) => {
-        res.writeHead(e.status || 502, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
-      });
+    // [보내기 기능 비활성화 2026-12-01] 원격에서 명령이 새는 걸 막으려고 주석 처리. 되살리려면 git 태그 send-feature 참고.
+    // } else if (url.pathname === '/api/send' && req.method === 'POST') {
+    //   // Type a message into the agent's cmux tab or tmux pane. Off unless --allow-send.
+    //   if (req.headers['x-whatsmyagentdoing'] !== 'send' || !opts.terminals) { res.writeHead(403).end(); return; }
+    //   readJson(req, 64 * 1024).then(async (b) => {
+    //     const key = String(b.key || '').slice(0, 400);
+    //     // Another computer's agent: that computer types it into its own terminal.
+    //     if (opts.machines?.find(key)) {
+    //       await opts.machines.send(key, b.text);
+    //       res.writeHead(200, { 'content-type': 'application/json' });
+    //       res.end(JSON.stringify({ ok: true }));
+    //       return;
+    //     }
+    //     const s = watcher.sessions().find((x) => `${x.agent}:${x.id}` === key);
+    //     if (!s) throw Object.assign(new Error('no such session'), { status: 404 });
+    //     await opts.terminals.send({ ...s, key }, b.text);
+    //     res.writeHead(200, { 'content-type': 'application/json' });
+    //     res.end(JSON.stringify({ ok: true }));
+    //   }).catch((e) => {
+    //     res.writeHead(e.status || 502, { 'content-type': 'application/json' });
+    //     res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+    //   });
     } else if (url.pathname.startsWith('/api/chars')) {
       // Settings → 캐릭터 (this computer only): your own character sheets.
       const ok = (d) => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(d)); };
@@ -560,7 +561,7 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     } else if (url.pathname === '/api/me') {
       // What this viewer may do: the page hides what it can't use.
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ role, canSend: role !== 'read' && !!opts.terminals?.allowSend }));
+      res.end(JSON.stringify({ role, canSend: false })); // 보내기 기능 비활성화
     } else if (url.pathname === '/api/remote') {
       // Settings → remote access (this machine only): the links to open on a phone.
       const port = req.socket.localPort;
@@ -575,7 +576,7 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
         res.end(JSON.stringify({
           enabled: !!opts.remote, port, tailscale: ts, serveCommand: `tailscale serve --bg ${port}`,
           canSend: !!opts.terminals?.allowSend,
-          links: opts.remote ? { full: link(opts.remoteToken), read: link(opts.remoteReadToken) } : null,
+          links: opts.remote ? { read: link(opts.remoteReadToken) } : null,
         }));
       });
     } else if (url.pathname === '/api/remote/enable' && req.method === 'POST') {
@@ -599,9 +600,9 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     } else if (url.pathname === '/api/remote/rotate' && req.method === 'POST') {
       // A new link: every device on the old one is cut off at its next request.
       if (req.headers['x-whatsmyagentdoing'] !== 'remote' || !opts.remote) { res.writeHead(403).end(); return; }
-      const kind = url.searchParams.get('kind') === 'read' ? 'read' : 'full';
-      if (kind === 'read') opts.remoteReadToken = remote.rotateToken('read');
-      else opts.remoteToken = remote.rotateToken('full');
+      // Both tokens: all remote links are read-only now, so a new link retires every old one.
+      opts.remoteReadToken = remote.rotateToken('read');
+      opts.remoteToken = remote.rotateToken('full');
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } else if (url.pathname === '/api/ping') {
