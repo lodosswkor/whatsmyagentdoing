@@ -292,6 +292,14 @@
   @media (max-width: 359px) { body.full #sceneName { display: none; } }
   /* Settings → remote access (this Mac only): links and QR codes for a phone on the tailnet. */
   body.read-only .rename, body.read-only .hide-s { display: none; }
+  .design-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .design-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; text-align: center; }
+  .design-card.on { border-color: var(--tool); background: color-mix(in srgb, var(--tool) 10%, var(--panel)); }
+  .design-card.add { border-style: dashed; }
+  .design-card img { width: 56px; height: 56px; object-fit: contain; }
+  .design-card .ico { font-size: 30px; line-height: 56px; }
+  .design-card b { font-size: 12.5px; }
+  .design-card small { font-size: 11px; color: var(--muted); }
   .char-set { display: flex; gap: 10px; align-items: center; }
   .char-set img { width: 84px; height: 84px; object-fit: contain; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
   .char-set .meta { flex: 1; min-width: 0; }
@@ -523,6 +531,7 @@
           <p class="tog-note" id="notifyNote" data-t="notifyBlocked" hidden></p>
           <div class="remote-box" id="remoteBox" hidden></div>
           <div class="remote-box" id="machinesBox" hidden></div>
+          <div class="remote-box" id="designBox" hidden></div>
           <div class="remote-box" id="charsBox" hidden></div>
         </div>
       </details>
@@ -648,8 +657,11 @@ if (FLOAT) document.body.classList.add('float');
     } catch { /* malformed preferences use the saved defaults */ }
   }
   for (const k of ['view', 'quality', 'scene', 'lang']) if (validPreference(k, q.get(k))) store.set(k, q.get(k));
-  // Custom characters are 2D only, so the 3D office is turned off.
-  store.set('quality', 'mid');
+  // The design set chosen in Settings → 디자인 세트 decides 2D or 3D (and the
+  // 3D scene). Custom characters are 2D only, so a 2D set keeps the 3D office off.
+  const D = window.WMAD_DESIGN || { mode: '2d' };
+  if (D.mode === '3d') { store.set('quality', 'high'); store.set('scene', D.scene || 'office'); }
+  else store.set('quality', 'mid');
   if (FLOAT) { store.set('view', 'office'); store.set('side', false); }
   let keep = PIP ? '?pip=1' : FLOAT ? '?float=1' + (q.get('bare') === '1' ? '&bare=1' : '') : '';
   // A page pinned to one office keeps that in its address, so reloads stay in that room.
@@ -1630,7 +1642,40 @@ async function renderRemote() {
   remoteBox._links = r.links || {};
   for (const c of remoteBox.querySelectorAll('[data-qr]')) { const l = remoteBox._links[c.dataset.qr]; if (l) drawQr(c, l); else c.remove(); }
 }
-document.getElementById('settingsMenu').addEventListener('toggle', (e) => { if (e.currentTarget.open) { renderRemote(); renderMachines(); renderChars(); } });
+document.getElementById('settingsMenu').addEventListener('toggle', (e) => { if (e.currentTarget.open) { renderDesign(); renderRemote(); renderMachines(); renderChars(); } });
+
+// Settings → 디자인 세트 (this computer only): pick the look; add 3D themes.
+const designBox = document.getElementById('designBox');
+async function renderDesign(note) {
+  if (state.me?.role !== 'local') { designBox.hidden = true; return; }
+  const d = await fetch('/api/design').then((x) => x.json()).catch(() => null);
+  if (!d) return;
+  designBox.hidden = false;
+  const card = (s) => `<button class="design-card${s.id === d.current ? ' on' : ''}" data-design="${esc(s.id)}">
+      ${s.preview ? `<img src="${esc(s.preview)}" alt="">` : `<span class="ico">${esc(s.icon)}</span>`}
+      <b>${esc(s.name)}</b><small>${esc(s.note)}</small></button>`;
+  const add = (a) => `<button class="design-card add" data-scene-add="${esc(a.scene)}"><span class="ico">${esc(a.icon)}</span>
+      <b>${esc(a.name)}</b><small>3D 테마 · ${Math.round((a.size || 0) / 1024)} KB 받기</small></button>`;
+  designBox.innerHTML = `<h4>디자인 세트</h4>
+    <p>고르면 사무실이 그 모양으로 바뀌어요. 2D 세트는 아래 캐릭터에서 세트 이름을 붙여 추가하고, 3D 테마는 여기서 받아요. 3D 에는 직접 넣은 캐릭터가 나오지 않아요.</p>
+    <div class="design-grid">${d.sets.map(card).join('')}</div>
+    ${d.addable.length ? `<p style="margin-top:10px">추가할 수 있는 3D 테마</p><div class="design-grid">${d.addable.map(add).join('')}</div>` : ''}
+    <p id="designMsg" ${note ? '' : 'hidden'}>${esc(note || '')}</p>`;
+}
+designBox.addEventListener('click', async (e) => {
+  const pick = e.target.closest('[data-design]');
+  const addBtn = e.target.closest('[data-scene-add]');
+  if (pick) {
+    const r = await fetch('/api/design/select', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'design', 'content-type': 'application/json' }, body: JSON.stringify({ id: pick.dataset.design }) }).catch(() => null);
+    if (r && r.ok) location.reload(); else renderDesign('바꾸지 못했어요');
+    return;
+  }
+  if (addBtn) {
+    addBtn.disabled = true; addBtn.querySelector('small').textContent = '받는 중…';
+    const r = await fetch(`/api/scenes/install?id=${encodeURIComponent(addBtn.dataset.sceneAdd)}`, { method: 'POST', headers: { 'x-whatsmyagentdoing': 'install' } }).catch(() => null);
+    renderDesign(r && r.ok ? '받았어요. 위 목록에서 골라 주세요.' : '받지 못했어요. 인터넷 연결을 확인해 주세요.');
+  }
+});
 
 // Settings → 캐릭터 (this computer only): character sheets in assets/chars/.
 // Sheets: 4 columns x N rows. Directions: front, left, right, back. Walk: 4 frames toward the left.
@@ -1651,7 +1696,7 @@ async function renderChars(note) {
       <label class="f">방향 시트 (PNG/JPG/WebP)</label><input type="file" id="charDir" accept="image/png,image/jpeg,image/webp">
       <label class="f">걷기 시트</label><input type="file" id="charWalk" accept="image/png,image/jpeg,image/webp">
       <label class="f">캐릭터 수 (줄 수)</label><input type="number" id="charRows" min="1" max="20" value="3" style="width:70px">
-      <label class="f">이름 (선택)</label><input id="charLabel" maxlength="30" placeholder="예: 치이카와" style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
+      <label class="f">세트 이름 (같은 이름끼리 한 디자인 세트가 돼요)</label><input id="charLabel" maxlength="30" placeholder="예: 치이카와" style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--ink)">
       <p id="charMsg" ${note ? '' : 'hidden'}>${esc(note || '')}</p>
       <div class="row" style="margin-top:6px"><button class="primary" data-char-add>추가</button></div></div>
     <div class="row" style="margin-top:8px"><button data-char-reload>새로고침해서 적용</button></div>`;

@@ -336,13 +336,22 @@
     return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(`can't load ${src}`)); i.src = src; });
   }
   async function spriteConfig() {
+    // The design set (Settings → 디자인 세트) picks which of your sheets to use:
+    // '*' all of them, a set name just those, null the built-in examples.
+    const want = typeof window !== 'undefined' && window.WMAD_DESIGN ? window.WMAD_DESIGN.chars : '*';
     for (const base of ['/assets/chars/', '/assets/chars-example/']) {
+      if (base === '/assets/chars/' && want === null) continue;
       const r = await fetch(base + 'chars.json').catch(() => null);
       if (!r || !r.ok) continue;
       const cfg = await r.json();
       if (cfg.enabled === false) return [];
-      if (Number.isInteger(cfg.workaholic)) WORKAHOLIC = cfg.workaholic;
-      return (cfg.sheets || []).map((s) => ({ dir: base + s.dir, walk: base + s.walk, rows: s.rows || 1 }));
+      let sheets = cfg.sheets || [];
+      if (base === '/assets/chars/' && want && want !== '*') {
+        sheets = sheets.filter((s) => (s.label || '내 캐릭터') === want);
+        if (!sheets.length) continue;
+      }
+      if (Number.isInteger(cfg.workaholic) && sheets === cfg.sheets) WORKAHOLIC = cfg.workaholic;
+      return sheets.map((s) => ({ dir: base + s.dir, walk: base + s.walk, rows: s.rows || 1 }));
     }
     return [];
   }

@@ -44,7 +44,7 @@ function projectOf(cwd) {
   projectCache.set(cwd, r);
   return r;
 }
-const LOCAL_ONLY = new Set(['/api/chars', '/api/chars/image', '/api/chars/add', '/api/chars/remove', '/api/chars/enabled', '/api/machines', '/api/machines/add', '/api/machines/remove', '/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
+const LOCAL_ONLY = new Set(['/api/design', '/api/design/select', '/api/chars', '/api/chars/image', '/api/chars/add', '/api/chars/remove', '/api/chars/enabled', '/api/machines', '/api/machines/add', '/api/machines/remove', '/api/float', '/api/shutdown', '/api/update', '/api/scenes/install', '/api/remote', '/api/remote/enable', '/api/remote/disable', '/api/remote/rotate']);
 
 // The tailnet name of this machine (for the access links) and whether
 // `tailscale serve` already forwards to our port.
@@ -93,6 +93,7 @@ function tailscaleInfo(port) {
 }
 
 const chars = require('./chars');
+const design = require('./design');
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0; const parts = [];
@@ -386,7 +387,16 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     if (LOCAL_ONLY.has(url.pathname) && role !== 'local') { res.writeHead(403).end(); return; }
     // A read-only link can look at everything and change nothing.
     if (role === 'read' && req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(403).end(); return; }
-    if (STATIC[url.pathname]) {
+    if (url.pathname === '/') {
+      // The page, with this computer's design set (src/design.js) handed in up front:
+      // the office has to know 2D or 3D, and which characters, before it is built.
+      let d = { mode: '2d', chars: '*' };
+      try { d = design.forPage(); } catch (e) { console.error('design:', e.message); }
+      const html = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8')
+        .replace('<script src="/i18n.js"></script>', `<script>window.WMAD_DESIGN = ${JSON.stringify(d).replace(/</g, '\\u003c')};</script>\n<script src="/i18n.js"></script>`);
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(html);
+    } else if (STATIC[url.pathname]) {
       const [file, type] = STATIC[url.pathname];
       res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
       fs.createReadStream(path.join(PUBLIC, file)).pipe(res);
@@ -526,6 +536,17 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     //     res.writeHead(e.status || 502, { 'content-type': 'application/json' });
     //     res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
     //   });
+    } else if (url.pathname === '/api/design') {
+      // Settings → 디자인 세트 (this computer only).
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(design.list()));
+    } else if (url.pathname === '/api/design/select' && req.method === 'POST') {
+      if (req.headers['x-whatsmyagentdoing'] !== 'design') { res.writeHead(403).end(); return; }
+      readJson(req, 1024).then((b) => {
+        const d = design.select(String(b.id || ''));
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, ...d }));
+      }).catch((e) => { res.writeHead(e.status || 400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: String(e.message || e) })); });
     } else if (url.pathname.startsWith('/api/chars')) {
       // Settings → 캐릭터 (this computer only): your own character sheets.
       const ok = (d) => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(d)); };
