@@ -1593,7 +1593,7 @@ async function renderRemote() {
   const ts = r.tailscale || {};
   let html = '<h4>원격 접속 (Tailscale)</h4>';
   if (!ts.installed) html += '<p>Tailscale이 없어요. 설치하고 로그인한 뒤 다시 열어 주세요.</p>';
-  else if (!ts.serving) html += `<p>폰에서 열려면 이 Mac 터미널에서 한 번 실행하세요:<br><code>${esc(r.serveCommand)}</code></p>`;
+  else if (r.enabled && ts.direct) html += `<p>tailnet 기기(VPN)에서만 열려요. 따로 설정할 것 없어요.</p>`;
   if (!r.enabled) {
     html += '<p>원격 접속이 꺼져 있어요.</p><div class="row"><button class="primary" data-remote="enable">원격 접속 켜기</button></div>';
   } else if (!ts.host) {

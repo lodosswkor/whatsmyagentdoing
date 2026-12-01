@@ -61,7 +61,8 @@ function remember(on) {
 function isLocal(req) {
   const host = String(req.headers.host || '').replace(/:\d+$/, '');
   const proxied = req.headers['x-forwarded-for'] || req.headers.forwarded || req.headers['tailscale-user-login'];
-  return LOOP_HOSTS.has(host) && LOOP_ADDRS.has(req.socket.remoteAddress) && !proxied;
+  return LOOP_HOSTS.has(host) && LOOP_ADDRS.has(req.socket.remoteAddress)
+    && LOOP_ADDRS.has(req.socket.localAddress) && !proxied;
 }
 
 function cookieToken(req) {

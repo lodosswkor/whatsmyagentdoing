@@ -46,16 +46,40 @@ const LOCAL_ONLY = new Set(['/api/float', '/api/shutdown', '/api/update', '/api/
 
 // The tailnet name of this machine (for the access links) and whether
 // `tailscale serve` already forwards to our port.
-function tailscaleInfo(port) {
+const ts = (args) => new Promise((resolve) => {
   const { execFile } = require('child_process');
   const bins = ['tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale'];
-  const ts = (args) => new Promise((resolve) => {
-    const tryBin = (i) => {
-      if (i >= bins.length) return resolve(null);
-      execFile(bins[i], args, { timeout: 3000 }, (err, out) => (err ? tryBin(i + 1) : resolve(out)));
-    };
-    tryBin(0);
+  const tryBin = (i) => {
+    if (i >= bins.length) return resolve(null);
+    execFile(bins[i], args, { timeout: 3000 }, (err, out) => (err ? tryBin(i + 1) : resolve(out)));
+  };
+  tryBin(0);
+});
+
+// Remote access without `tailscale serve`: a second listener on this Mac's
+// tailnet address, so only devices on the tailnet can reach it (WireGuard
+// already encrypts that traffic). The loopback listener stays for this Mac.
+// Every request on it is remote (needs a link), whatever its Host header says.
+async function openTailnet(server, opts, port) {
+  if (opts.tailnetServer) return opts.tailnetAddr;
+  const ip = String((await ts(['ip', '-4'])) || '').trim().split('\n')[0];
+  if (!/^100\.\d+\.\d+\.\d+$/.test(ip)) return null;
+  const handler = server.listeners('request')[0];
+  const tail = http.createServer(handler);
+  await new Promise((ok) => {
+    tail.once('error', (e) => { console.error(`tailnet listener: ${e.message}`); ok(); });
+    tail.listen(port, ip, () => { opts.tailnetServer = tail; opts.tailnetAddr = ip; ok(); });
   });
+  return opts.tailnetAddr || null;
+}
+function closeTailnet(opts) {
+  if (!opts.tailnetServer) return;
+  opts.tailnetServer.closeAllConnections?.();
+  opts.tailnetServer.close();
+  opts.tailnetServer = null; opts.tailnetAddr = null;
+}
+
+function tailscaleInfo(port) {
   return Promise.all([ts(['status', '--json']), ts(['serve', 'status', '--json'])]).then(([st, serve]) => {
     let host = null;
     try { host = String(JSON.parse(st).Self.DNSName || '').replace(/\.$/, '') || null; } catch { /* no tailscale */ }
@@ -471,7 +495,9 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
       // Settings → remote access (this machine only): the links to open on a phone.
       const port = req.socket.localPort;
       tailscaleInfo(port).then((ts) => {
-        const base = ts.host ? `https://${ts.host}` : null;
+        // Direct tailnet listener (no setup needed) first; `tailscale serve` (https) if that's what is set up.
+        const base = !ts.host ? null : opts.tailnetAddr ? `http://${ts.host}:${port}` : ts.serving ? `https://${ts.host}` : `http://${ts.host}:${port}`;
+        ts.direct = !!opts.tailnetAddr;
         const link = (t) => (base && t ? `${base}/?token=${encodeURIComponent(t)}` : null);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify({
@@ -486,13 +512,16 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
       opts.remoteToken ||= remote.loadToken('full');
       opts.remoteReadToken ||= remote.loadToken('read');
       remote.remember(true);
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
+      openTailnet(server, opts, req.socket.localPort).finally(() => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      });
     } else if (url.pathname === '/api/remote/disable' && req.method === 'POST') {
       // Off: every remote device gets 403 from the next request on. Links stay valid for turning it back on.
       if (req.headers['x-whatsmyagentdoing'] !== 'remote') { res.writeHead(403).end(); return; }
       opts.remote = false;
       remote.remember(false);
+      closeTailnet(opts);
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } else if (url.pathname === '/api/remote/rotate' && req.method === 'POST') {
@@ -522,4 +551,4 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
   return server;
 }
 
-module.exports = { createServer, snapshot };
+module.exports = { createServer, snapshot, openTailnet };

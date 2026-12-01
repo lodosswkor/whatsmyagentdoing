@@ -8,7 +8,7 @@ const { DemoWatcher } = require('../src/demo');
 const scenes = require('../src/scenes');
 const updater = require('../src/update');
 const hook = require('../src/hook');
-const { createServer, snapshot } = require('../src/server');
+const { createServer, snapshot, openTailnet } = require('../src/server');
 const external = require('../src/external');
 const remote = require('../src/remote');
 const { Terminals } = require('../src/terminals');
@@ -103,10 +103,11 @@ function parseArgs(argv) {
 
 // Where another device can open the page. The links are keys; keep them private.
 // Settings → 원격 접속 on this Mac shows the same links with QR codes.
-function printRemote(port, o) {
+function printRemote(port, o, tailnetIp) {
   console.log('Remote access ON — links and QR codes: Settings → 원격 접속 (on this Mac)');
-  if (['127.0.0.1', 'localhost', '::1'].includes(o.host)) {
-    console.log(`  Tailscale:  tailscale serve --bg ${port}`);
+  if (tailnetIp) console.log(`  Tailnet:  http://${tailnetIp}:${port}/  (tailnet devices only)`);
+  else if (['127.0.0.1', 'localhost', '::1'].includes(o.host)) {
+    console.log(`  Tailscale not found: install it, or use tailscale serve --bg ${port}`);
   } else {
     for (const list of Object.values(os.networkInterfaces())) {
       for (const a of list || []) {
@@ -291,7 +292,7 @@ async function main() {
       const openUrl = url + query;
       const what = o.demo ? 'demo team' : `${n} session${n === 1 ? '' : 's'} in the last ${o.hours}h`;
       console.log(`whatsmyagentdoing v${updater.localVersion()} → ${url}  (${what}, Ctrl+C to stop)`);
-      if (o.remote) printRemote(port, o);
+      if (o.remote) openTailnet(server, o, port).then((ip) => printRemote(port, o, ip));
       if (o.allowSend) console.log('Sending to cmux tabs / tmux panes is ON (--allow-send).');
       printUpdateHint();
       if (o.open) openBrowser(openUrl);
