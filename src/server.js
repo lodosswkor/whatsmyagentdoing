@@ -62,6 +62,8 @@ const ts = (args) => new Promise((resolve) => {
 // Every request on it is remote (needs a link), whatever its Host header says.
 async function openTailnet(server, opts, port) {
   if (opts.tailnetServer) return opts.tailnetAddr;
+  // `tailscale serve` already forwards https://<name>.ts.net to us: one way in is enough.
+  if ((await tailscaleInfo(port)).serving) return null;
   const ip = String((await ts(['ip', '-4'])) || '').trim().split('\n')[0];
   if (!/^100\.\d+\.\d+\.\d+$/.test(ip)) return null;
   const handler = server.listeners('request')[0];
@@ -495,8 +497,10 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
       // Settings → remote access (this machine only): the links to open on a phone.
       const port = req.socket.localPort;
       tailscaleInfo(port).then((ts) => {
-        // Direct tailnet listener (no setup needed) first; `tailscale serve` (https) if that's what is set up.
-        const base = !ts.host ? null : opts.tailnetAddr ? `http://${ts.host}:${port}` : ts.serving ? `https://${ts.host}` : `http://${ts.host}:${port}`;
+        // `tailscale serve` (https, no port) when it is set up; then the direct
+        // tailnet listener is closed, so there is a single way in.
+        if (ts.serving) closeTailnet(opts);
+        const base = !ts.host ? null : ts.serving ? `https://${ts.host}` : `http://${ts.host}:${port}`;
         ts.direct = !!opts.tailnetAddr;
         const link = (t) => (base && t ? `${base}/?token=${encodeURIComponent(t)}` : null);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
