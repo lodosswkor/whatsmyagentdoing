@@ -306,6 +306,23 @@
   .char-set .meta { flex: 1; min-width: 0; }
   .remote-box input[type=file] { font-size: 12px; max-width: 100%; }
   .remote-box label.f { display: block; margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
+  /* 상세설정 full page */
+  .admin-open { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--tool) 8%, var(--panel)); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .admin-open[hidden] { display: none; }
+  .admin { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg, #faf8f5); color: var(--ink); }
+  .admin[hidden] { display: none; }
+  body.admin-open { overflow: hidden; }
+  .admin-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .admin-head b { font-size: 16px; }
+  .admin-sub { color: var(--muted); font-size: 13px; }
+  .admin-body { flex: 1; overflow-y: auto; padding: 16px 16px calc(40px + env(safe-area-inset-bottom)); display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); max-width: 920px; width: 100%; margin: 0 auto; box-sizing: border-box; align-content: start; }
+  .admin-nav { position: sticky; top: -16px; z-index: 1; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 0; background: var(--bg, #faf8f5); }
+  .admin-nav a { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 12.5px; background: var(--panel); }
+  .admin-sec { scroll-margin-top: 52px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  .admin-sec .remote-box { margin: 0; padding: 0; border: 0; font-size: 13.5px; }
+  .admin-sec .remote-box h4 { font-size: 15px; margin-bottom: 8px; }
+  .admin-sec .design-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .admin-sec .qr { width: 168px; height: 168px; }
   .remote-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
   .remote-box h4 { margin: 0 0 6px; font-size: 13.5px; }
   .remote-box p { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
@@ -530,10 +547,7 @@
             <label class="tog" id="notifyToggle"><span data-t="notify"></span><input type="checkbox" role="switch" id="notify"></label>
           </div>
           <p class="tog-note" id="notifyNote" data-t="notifyBlocked" hidden></p>
-          <div class="remote-box" id="remoteBox" hidden></div>
-          <div class="remote-box" id="machinesBox" hidden></div>
-          <div class="remote-box" id="designBox" hidden></div>
-          <div class="remote-box" id="charsBox" hidden></div>
+          <button class="admin-open" id="adminOpen" hidden>상세설정 <span aria-hidden="true">›</span></button>
         </div>
       </details>
     </div>
@@ -574,6 +588,23 @@
 <div class="float-stats" id="floatStats" hidden></div>
 <button class="float-update" id="floatUpdate" hidden></button>
 <div class="tip" id="tip"></div>
+<!-- 상세설정: a full page for this computer's own settings (opened on this computer only). -->
+<div class="admin" id="admin" hidden role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+  <div class="admin-head">
+    <button class="icon-btn" id="adminClose" aria-label="닫기"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+    <b id="adminTitle">상세설정</b><span class="admin-sub" id="adminSub"></span>
+  </div>
+  <div class="admin-body">
+    <nav class="admin-nav" id="adminNav">
+      <a href="#adm-remote">원격 접속</a><a href="#adm-machines">다른 컴퓨터</a><a href="#adm-design">디자인 세트</a><a href="#adm-chars">캐릭터</a><a href="#adm-update">업데이트</a>
+    </nav>
+    <section class="admin-sec" id="adm-remote"><div class="remote-box" id="remoteBox"></div></section>
+    <section class="admin-sec" id="adm-machines"><div class="remote-box" id="machinesBox"></div></section>
+    <section class="admin-sec" id="adm-design"><div class="remote-box" id="designBox"></div></section>
+    <section class="admin-sec" id="adm-chars"><div class="remote-box" id="charsBox"></div></section>
+    <section class="admin-sec" id="adm-update"><div class="remote-box" id="updateBox"></div></section>
+  </div>
+</div>
 <div class="ver" id="ver"></div>
 <script src="/i18n.js"></script>
 <script src="/office.js"></script>
@@ -1591,6 +1622,8 @@ function renderCompose() {} // 입력창 없음
 state.me = { role: 'local', canSend: false };
 fetch('/api/me').then((r) => r.json()).then((me) => {
   state.me = me;
+  document.getElementById('adminOpen').hidden = me.role !== 'local';
+  if (me.role === 'local' && location.hash === '#settings') openAdmin();
   document.body.classList.toggle('read-only', me.role === 'read');
   if (sel) renderDetail();
 }).catch(() => {});
@@ -1644,7 +1677,47 @@ async function renderRemote() {
   remoteBox._links = r.links || {};
   for (const c of remoteBox.querySelectorAll('[data-qr]')) { const l = remoteBox._links[c.dataset.qr]; if (l) drawQr(c, l); else c.remove(); }
 }
-document.getElementById('settingsMenu').addEventListener('toggle', (e) => { if (e.currentTarget.open) { renderDesign(); renderRemote(); renderMachines(); renderChars(); } });
+// 상세설정: everything about this computer on one page (this computer only).
+const adminEl = document.getElementById('admin');
+function openAdmin() {
+  if (state.me?.role !== 'local') return;
+  document.getElementById('settingsMenu').open = false;
+  adminEl.hidden = false; document.body.classList.add('admin-open');
+  document.getElementById('adminSub').textContent = state.data.machine ? `· ${state.data.machine}` : '';
+  renderRemote(); renderMachines(); renderDesign(); renderChars(); renderUpdateBox();
+  if (location.hash !== '#settings') history.replaceState(null, '', `${location.pathname}${location.search}#settings`);
+}
+function closeAdmin() {
+  adminEl.hidden = true; document.body.classList.remove('admin-open');
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+}
+document.getElementById('adminOpen').addEventListener('click', openAdmin);
+document.getElementById('adminClose').addEventListener('click', closeAdmin);
+document.getElementById('adminNav').addEventListener('click', (e) => {
+  const a = e.target.closest('a'); if (!a) return;
+  e.preventDefault(); document.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !adminEl.hidden) closeAdmin(); });
+// Updates follow this clone's git branch (e.g. lodosswkor/whatsmyagentdoing lodossw-dev).
+const updateBox = document.getElementById('updateBox');
+async function renderUpdateBox(note) {
+  const v = await fetch('/api/version').then((x) => x.json()).catch(() => null);
+  if (!v) return;
+  updateBox.innerHTML = `<h4>업데이트</h4>
+    <p>${v.fork ? `이 폴더의 git 브랜치 <code>${esc(v.branch || '')}</code> 를 따라가요. 지금 버전 <code>${esc(v.version)}</code>.` : `원본 저장소 기준이에요. 지금 v${esc(v.version)}, 최신 v${esc(v.latest || '?')}.`}</p>
+    <p>${v.updateAvailable ? `<b>새 커밋 ${v.fork ? v.behind : ''}개</b>${v.subject ? `: ${esc(v.subject)}` : ''}` : '최신 상태예요.'}</p>
+    <div class="row">${v.updateAvailable && v.canUpdate ? '<button class="primary" data-update-now>지금 업데이트 (git pull 후 재시작)</button>' : ''}<button data-update-check>다시 확인</button></div>
+    <p id="updMsg" ${note ? '' : 'hidden'}>${esc(note || '')}</p>`;
+}
+updateBox.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-update-check]')) { renderUpdateBox('확인했어요.'); return; }
+  if (!e.target.closest('[data-update-now]')) return;
+  renderUpdateBox('받는 중… 끝나면 서버가 다시 시작되고 페이지가 새로고침돼요.');
+  const r = await fetch('/api/update', { method: 'POST', headers: { 'x-whatsmyagentdoing': 'update' } }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok) { renderUpdateBox(`업데이트하지 못했어요: ${d.error || '서버에 닿지 않았어요'}`); return; }
+  setTimeout(() => location.reload(), 4000);
+});
 
 // Settings → 디자인 세트 (this computer only): pick the look; add 3D themes.
 const designBox = document.getElementById('designBox');

@@ -27,9 +27,10 @@ function newer(a, b) {
 
 const state = { latest: null, checkedAt: 0, checking: null, behind: 0, subject: '' };
 
-// The cute-office fork has no releases: it checks the GitHub branch it was
-// cloned from instead (git fetch, then count commits we don't have yet).
-const FORK_BRANCH = 'cute-office';
+// Forks (cute-office, lodossw-dev …) have no releases: a clone whose branch
+// tracks a remote branch checks that branch instead (git fetch, then count
+// commits we don't have yet), and updating pulls from it. So a clone of
+// lodosswkor/whatsmyagentdoing follows that repository, not the original.
 function git(args, timeout = 20000) {
   return new Promise((resolve) => {
     execFile('git', ['-C', ROOT, ...args], { timeout }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
@@ -37,7 +38,7 @@ function git(args, timeout = 20000) {
 }
 let forkMode = null;
 async function isFork() {
-  if (forkMode == null) forkMode = canUpdate() && (await git(['rev-parse', '--abbrev-ref', 'HEAD'])) === FORK_BRANCH && !!(await git(['rev-parse', '--abbrev-ref', '@{u}']));
+  if (forkMode == null) forkMode = canUpdate() && !!(await git(['rev-parse', '--abbrev-ref', '@{u}']));
   return forkMode;
 }
 async function fetchForkLatest() {
@@ -45,6 +46,7 @@ async function fetchForkLatest() {
   const n = Number(await git(['rev-list', '--count', 'HEAD..@{u}']));
   state.behind = Number.isFinite(n) ? n : 0;
   state.subject = state.behind ? (await git(['log', '-1', '--format=%s', '@{u}'])) || '' : '';
+  state.branch = (await git(['rev-parse', '--abbrev-ref', '@{u}'])) || null;
   return (await git(['rev-parse', '--short', '@{u}'])) || 'latest';
 }
 
@@ -82,7 +84,7 @@ function canUpdate() {
 function info() {
   const version = localVersion();
   if (forkMode) {
-    return { version, latest: state.latest, updateAvailable: state.behind > 0, canUpdate: true, fork: true, behind: state.behind, subject: state.subject };
+    return { version, latest: state.latest, updateAvailable: state.behind > 0, canUpdate: true, fork: true, behind: state.behind, subject: state.subject, branch: state.branch || null };
   }
   return {
     version,
