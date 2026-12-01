@@ -5,6 +5,16 @@ const http = require('http');
 const { spawn } = require('child_process');
 const { Watcher, CLAUDE_DIR, CODEX_DIR, GEMINI_DIR, CLIENT_DIRS, ompDirs, ANTIGRAVITY_DIR } = require('../src/watcher');
 const { DemoWatcher } = require('../src/demo');
+const { EventEmitter } = require('events');
+
+// --hub: no agent logs on this computer; every agent comes from Settings → 다른 컴퓨터.
+class HubWatcher extends EventEmitter {
+  start() { return this; }
+  stop() {}
+  tick() {}
+  sessions() { return []; }
+  transcript() { return null; }
+}
 const scenes = require('../src/scenes');
 const updater = require('../src/update');
 const hook = require('../src/hook');
@@ -35,6 +45,7 @@ Options:
   --scenes          List 3D scenes (installed and downloadable)
   --scene <id>      Download a scene if needed and open the office in it
   --remove-scene <id>  Delete a downloaded scene
+  --hub             Hub only: show other computers (Settings → 다른 컴퓨터), read no agents here; turns on --remote
   --remote          Allow other devices (e.g. your phone over Tailscale) with an access token
   --host <addr>     Address to listen on (default 127.0.0.1; anything else turns on --remote)
   --install-hook    Optional: add a Claude Code hook so permission prompts show "Waiting for you"
@@ -87,6 +98,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--scene=')) o.scene = a.slice(8);
     else if (a === '--remove-scene') o.removeScene = argv[++i];
     else if (a === '--remote') o.remote = true;
+    else if (a === '--hub') { o.hub = true; o.remote = true; }
     else if (a === '--host') o.host = argv[++i];
     else if (a.startsWith('--host=')) o.host = a.slice(7);
     // 보내기 기능 비활성화: --allow-send 는 받지만 아무것도 켜지 않음 (예전 실행 명령이 깨지지 않게)
@@ -263,10 +275,11 @@ async function main() {
   if (o.remote) { o.remoteToken = remote.loadToken('full'); o.remoteReadToken = remote.loadToken('read'); }
   // Pollers run only while someone is looking (o.viewing is set by the server).
   const active = () => !o.viewing || o.viewing();
-  if (!o.demo) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: false }).start(active); // 보내기 기능 비활성화
+  // --hub: this computer only gathers the others; nothing of its own to read or find.
+  if (!o.demo && !o.hub) o.terminals = new Terminals({ claudeDir: require('path').dirname(CLAUDE_DIR), allowSend: false }).start(active); // 보내기 기능 비활성화
   if (!o.demo) o.machines = new Machines().start(active);
 
-  const watcher = (o.demo ? new DemoWatcher() : new Watcher({ hours: o.hours, ompDir: o.ompDir })).start();
+  const watcher = (o.demo ? new DemoWatcher() : o.hub ? new HubWatcher() : new Watcher({ hours: o.hours, ompDir: o.ompDir })).start();
   if (!o.demo) {
     const missing = external.notice();
     if (missing) console.error(missing);
@@ -294,7 +307,7 @@ async function main() {
       const url = `http://localhost:${port}`;
       const n = watcher.sessions().length;
       const openUrl = url + query;
-      const what = o.demo ? 'demo team' : `${n} session${n === 1 ? '' : 's'} in the last ${o.hours}h`;
+      const what = o.demo ? 'demo team' : o.hub ? 'hub: agents come from the computers in Settings → 다른 컴퓨터' : `${n} session${n === 1 ? '' : 's'} in the last ${o.hours}h`;
       console.log(`whatsmyagentdoing v${updater.localVersion()} → ${url}  (${what}, Ctrl+C to stop)`);
       if (o.remote) openTailnet(server, o, port).then((ip) => printRemote(port, o, ip));
       printUpdateHint();

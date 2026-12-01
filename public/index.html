@@ -686,7 +686,8 @@ let popout = null;
 state.office = new URLSearchParams(location.search).get('office') ?? store.get('office', '');
 if (typeof state.office !== 'string') state.office = '';
 // ?by=workspace (a Dock page per cmux workspace) or the saved choice; folders by default.
-state.officeBy = new URLSearchParams(location.search).get('by') || store.get('officeBy', 'folder');
+// A hub (--hub) splits by computer unless you chose otherwise.
+state.officeBy = new URLSearchParams(location.search).get('by') || store.get('officeBy', window.WMAD_HUB ? 'machine' : 'folder');
 if (state.officeBy === 'workspace') state.officeBy = 'terminal'; // older links
 if (!['folder', 'terminal', 'machine'].includes(state.officeBy)) state.officeBy = 'folder';
 

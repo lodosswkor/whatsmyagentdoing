@@ -279,7 +279,7 @@ function snapshot(watcher, opts) {
   const raw = watcher.sessions().filter((s) => !isHidden(s)
     && !(s.exec && ['done', 'idle', 'interrupted'].includes(s.status) && now - (s.lastEventAt || s.mtime || 0) > 5 * 60_000));
   const sessions = raw.map((s) => view(s, now, opts));
-  for (const g of chatgptChats(now)) {
+  for (const g of opts.hub ? [] : chatgptChats(now)) {
     const s = { agent: 'chatgpt', id: g.id, title: g.title, status: now - g.at < 60_000 ? 'typing' : 'done', explicitLifecycle: true, lastEventAt: g.at };
     if (isHidden(s)) continue;
     const v = view(s, now, opts);
@@ -296,7 +296,8 @@ function snapshot(watcher, opts) {
   }
   // Claude and Codex always have someone in the office: with no conversation
   // of their own, a stand-in waits there (idle, no transcript, can't resume).
-  for (const agent of ['claude', 'codex', 'chatgpt']) {
+  // (A hub has no agents of its own, so no stand-ins either.)
+  for (const agent of opts.hub ? [] : ['claude', 'codex', 'chatgpt']) {
     if (sessions.some((s) => s.agent === agent && !s.subagent && !s.exec)) continue;
     const r = view({ agent, id: 'standby', status: 'idle', title: '대기 중', lastEventAt: now - 6 * 3600_000 }, now, opts);
     r.project = { codex: 'Codex', chatgpt: 'ChatGPT' }[agent] || 'Claude';
@@ -348,7 +349,9 @@ function snapshot(watcher, opts) {
   const sum = summary(sessions, now);
   // ChatGPT keeps no turn/token counts locally: just how many chats you had today.
   if (gptCache.today) { sum.byAgent.chatgpt = { sessions: gptCache.today, chats: gptCache.today, turns: null, tokens: null }; sum.agents += gptCache.today; }
-  return { now, lang: opts.demo ? null : promptLanguage(raw), sessions, summary: sum, machine: MACHINE_NAME };
+  // A hub has no prompts of its own: guess the language from the other computers' agents.
+  const langFrom = opts.hub && opts.machines ? opts.machines.sessions() : raw;
+  return { now, lang: opts.demo ? null : promptLanguage(langFrom), sessions, summary: sum, machine: MACHINE_NAME };
 }
 
 function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
@@ -393,7 +396,7 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
       let d = { mode: '2d', chars: '*' };
       try { d = design.forPage(); } catch (e) { console.error('design:', e.message); }
       const html = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8')
-        .replace('<script src="/i18n.js"></script>', `<script>window.WMAD_DESIGN = ${JSON.stringify(d).replace(/</g, '\\u003c')};</script>\n<script src="/i18n.js"></script>`);
+        .replace('<script src="/i18n.js"></script>', `<script>window.WMAD_DESIGN = ${JSON.stringify(d).replace(/</g, '\\u003c')}; window.WMAD_HUB = ${opts.hub ? 'true' : 'false'};</script>\n<script src="/i18n.js"></script>`);
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       res.end(html);
     } else if (STATIC[url.pathname]) {
