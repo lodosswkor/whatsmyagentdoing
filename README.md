@@ -60,11 +60,10 @@ If a dashboard is already running, new options don't apply: `node bin/cli.js --s
 
 ## Offices and names
 
-- Pick an office from the 🏢 menu and choose how to split:
+- Two menus: **💻 computer** (shown once other computers are added) → **🏢 office** inside it. The 🏢 menu also chooses how to split:
   - 📁 Project folder (default): the git repository a session's folder belongs to. Sessions in hidden folders (`~/.claude-mem` …) or your home folder go to **Other**
   - 🪟 Terminal group: cmux workspace · tmux session · herdr workspace
-  - 💻 Computer: when several computers are joined
-- Pin one in the address: `?office=eland-apps`, `?by=terminal&office=ELAND-APPS`
+- Pin one in the address: `?pc=macmini-home&office=eland-apps`, `?by=terminal&office=ELAND-APPS`
 - A session's name, first found: your own name (✏️) → terminal tab → `--agent` name → subagent type → conversation title → folder
 
 ### Support
@@ -114,7 +113,7 @@ The gathering computer (main) fetches the others' status.
 1. On each computer: run this fork, All settings → turn on remote access → **Copy link**
 2. On the main computer: All settings → **Other computers** → add a name and the link
 3. On each computer: All settings → Allowed devices → **allow the main computer** when it shows up as waiting
-4. 🏢 menu → 💻 By computer. Your phone only needs the main computer's link
+4. Pick a computer in the 💻 menu, then an office in the 🏢 menu. Your phone only needs the main computer's link
 
 - Adding each other doesn't duplicate anything (what another computer merged is never passed on).
 - A computer that is off drops out after a minute and shows 🔴 in All settings.
@@ -129,7 +128,7 @@ node bin/cli.js --hub --no-open
 ```
 
 - Reads no agent logs of its own and makes no stand-in characters
-- Remote access turns on by itself; offices split by computer
+- Remote access turns on by itself
 - Headless server: `ssh -L 4545:localhost:4545 <server>` and open All settings in your own browser
 
 ---

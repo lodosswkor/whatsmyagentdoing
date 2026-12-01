@@ -518,6 +518,13 @@
         <summary class="btn" aria-controls="todayPanel" data-a="today"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17"/><rect x="5" y="11" width="3.2" height="7" rx="1"/><rect x="10.4" y="6" width="3.2" height="12" rx="1"/><rect x="15.8" y="13.5" width="3.2" height="4.5" rx="1"/></svg><span data-t="today"></span> <span class="today-tokens" id="todayTokens"></span></summary>
         <div class="settings-panel today-panel" id="todayPanel"></div>
       </details>
+      <details class="settings menu" id="pcMenu" hidden>
+        <summary class="btn" aria-controls="pcPanel" title="Computer"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M8.5 20h7M12 16v4"/></svg><span id="pcName"></span></summary>
+        <div class="settings-panel list-panel" id="pcPanel">
+          <div class="setting-label" data-ko="컴퓨터" data-en="Computer">Computer</div>
+          <div class="pick-list" id="pcList" role="listbox"></div>
+        </div>
+      </details>
       <details class="settings menu" id="officeMenu" hidden>
         <summary class="btn" aria-controls="officePanel" title="Office"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5V5.5l8-2.5v17.5M12 9h8v11.5M3 20.5h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg><span id="officeName"></span></summary>
         <div class="settings-panel list-panel" id="officePanel">
@@ -706,7 +713,7 @@ if (FLOAT) document.body.classList.add('float');
   if (FLOAT) { store.set('view', 'office'); store.set('side', false); }
   let keep = PIP ? '?pip=1' : FLOAT ? '?float=1' + (q.get('bare') === '1' ? '&bare=1' : '') : '';
   // A page pinned to one office keeps that in its address, so reloads stay in that room.
-  for (const k of ['office', 'by']) if (q.has(k)) keep += `${keep ? '&' : '?'}${k}=${encodeURIComponent(q.get(k))}`;
+  for (const k of ['pc', 'office', 'by']) if (q.has(k)) keep += `${keep ? '&' : '?'}${k}=${encodeURIComponent(q.get(k))}`;
   if (location.search) history.replaceState(null, '', location.pathname + keep + location.hash);
 }
 
@@ -727,9 +734,12 @@ state.office = new URLSearchParams(location.search).get('office') ?? store.get('
 if (typeof state.office !== 'string') state.office = '';
 // ?by=workspace (a Dock page per cmux workspace) or the saved choice; folders by default.
 // A hub (--hub) splits by computer unless you chose otherwise.
-state.officeBy = new URLSearchParams(location.search).get('by') || store.get('officeBy', window.WMAD_HUB ? 'machine' : 'folder');
+state.officeBy = new URLSearchParams(location.search).get('by') || store.get('officeBy', 'folder');
 if (state.officeBy === 'workspace') state.officeBy = 'terminal'; // older links
-if (!['folder', 'terminal', 'machine'].includes(state.officeBy)) state.officeBy = 'folder';
+if (!['folder', 'terminal'].includes(state.officeBy)) state.officeBy = 'folder'; // 'machine' is the computer menu now
+// ?pc=<computer name>: which computer ('' = all of them); picked in the 💻 menu.
+state.pc = new URLSearchParams(location.search).get('pc') ?? store.get('pc', '');
+if (typeof state.pc !== 'string') state.pc = '';
 
 const ACTIVE = new Set(['thinking', 'tool', 'typing']);
 const AGENT_NAME = Object.fromEntries(Object.entries(OFFICE_AGENT_BADGES).map(([agent, badge]) => [agent, badge.label]));
@@ -879,13 +889,15 @@ function card(s, now) {
 const OUTSIDE = '__outside';
 // Another computer's sessions carry s.machine; their offices are named with it.
 const machineOf = (s) => (s.machine && s.machine.name) || state.data.machine || K('이 컴퓨터', 'This computer');
+// Two levels: the computer (💻 menu), then the office inside it (🏢 menu).
+// With every computer shown, other computers' offices carry their name.
 const officeOf = (s) => {
-  if (state.officeBy === 'machine') return machineOf(s);
   const base = state.officeBy === 'terminal' ? (s.term && s.term.group) || null : (s.office && s.office.name) || null;
-  return base && s.machine ? `${s.machine.name} · ${base}` : base;
+  return base && s.machine && !state.pc ? `${s.machine.name} · ${base}` : base;
 };
+const matchPc = (s) => !state.pc || machineOf(s) === state.pc;
 const outsideName = () => state.officeBy === 'terminal' ? K('터미널 그룹 밖', 'Outside terminal groups') : K('기타', 'Other');
-const matchOffice = (s) => !state.office || (state.office === OUTSIDE ? !officeOf(s) : officeOf(s) === state.office);
+const matchOffice = (s) => matchPc(s) && (!state.office || (state.office === OUTSIDE ? !officeOf(s) : officeOf(s) === state.office));
 const matchAgent = (s) => matchOffice(s) && (!state.agents.length || state.agents.includes(s.agent));
 // One person per named agent in each office. Restarting an agent (or a new
 // `claude --agent x` run) leaves the old session in the logs under the same
@@ -896,14 +908,14 @@ function latestPerAgent(list) {
   const id = (s) => (s.subagent || s.renamed ? null : (s.term && s.term.tab) || s.role || null);
   for (const s of list) {
     const who = id(s); if (!who) continue;
-    const k = `${officeOf(s) || ''}|${s.agent}|${who}`;
+    const k = `${machineOf(s)}|${officeOf(s) || ''}|${s.agent}|${who}`;
     const b = best.get(k);
     // Busy first, then the one whose process is still running, then the newest.
     const rank = (x) => [BUSY.has(x.status) ? 1 : 0, x.term && x.term.running ? 1 : 0, x.lastEventAt || 0];
     const better = (x, y) => { const p = rank(x), q = rank(y); for (let i = 0; i < 3; i++) if (p[i] !== q[i]) return p[i] > q[i]; return false; };
     if (!b || better(s, b)) best.set(k, s);
   }
-  return list.filter((s) => { const who = id(s); return !who || best.get(`${officeOf(s) || ''}|${s.agent}|${who}`) === s; });
+  return list.filter((s) => { const who = id(s); return !who || best.get(`${machineOf(s)}|${officeOf(s) || ''}|${s.agent}|${who}`) === s; });
 }
 function visible() {
   return latestPerAgent(state.data.sessions).filter((s) =>
@@ -1413,9 +1425,41 @@ function syncFull() {
 }
 
 // Agent filter: one chip per client in use, any number selected; none means all.
+function renderPcs(all) {
+  const menu = document.getElementById('pcMenu');
+  const self = state.data.machine || K('이 컴퓨터', 'This computer');
+  const count = new Map();
+  for (const s of all) count.set(machineOf(s), (count.get(machineOf(s)) || 0) + 1);
+  const others = [...count.keys()].filter((n) => n !== self).sort((a, b) => a.localeCompare(b));
+  // Only one computer: nothing to pick.
+  menu.hidden = !others.length && !state.pc;
+  const row = (v, label, n) => `<button class="${state.pc === v ? 'on' : ''}" data-pc="${esc(v)}" role="option" aria-selected="${state.pc === v}">` +
+    `<span class="lbl">${esc(label)}</span><small>${n}</small>${CHECK}</button>`;
+  const html = row('', K('모든 컴퓨터', 'All computers'), all.length)
+    + (window.WMAD_HUB ? '' : row(self, `${self} ${K('(이 컴퓨터)', '(this one)')}`, count.get(self) || 0))
+    + others.map((n) => row(n, n, count.get(n) || 0)).join('');
+  const box = document.getElementById('pcList');
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  document.getElementById('pcName').textContent = state.pc || K('모든 컴퓨터', 'All computers');
+  menu.classList.toggle('active', !!state.pc);
+}
+document.getElementById('pcList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pc]'); if (!b) return;
+  state.pc = b.dataset.pc;
+  // Office names belong to a computer: start from all of its offices.
+  state.office = '';
+  const q = new URLSearchParams(location.search);
+  if (q.has('pc')) { q.set('pc', state.pc); if (q.has('office')) q.delete('office'); history.replaceState(null, '', `${location.pathname}?${q}`); }
+  else { store.set('pc', state.pc); store.set('office', ''); }
+  document.getElementById('pcMenu').open = false;
+  renderNow();
+});
+
 function renderOffices() {
   const menu = document.getElementById('officeMenu');
-  const pool = latestPerAgent(state.data.sessions).filter((s) => !s.standby && (state.showSub || !s.subagent) && (state.showIdle || s.status !== 'idle'));
+  const visibleAll = latestPerAgent(state.data.sessions).filter((s) => !s.standby && (state.showSub || !s.subagent) && (state.showIdle || s.status !== 'idle'));
+  renderPcs(visibleAll);
+  const pool = visibleAll.filter(matchPc);
   const count = new Map();
   for (const s of pool) { const o = officeOf(s) || OUTSIDE; count.set(o, (count.get(o) || 0) + 1); }
   const names = [...count.keys()].filter((o) => o !== OUTSIDE).sort((a, b) => a.localeCompare(b));
@@ -1423,12 +1467,11 @@ function renderOffices() {
   // With a single office there is nothing to pick: keep the menu out of the way.
   menu.hidden = !names.length && !state.office;
   const hasGroups = state.data.sessions.some((s) => s.term && s.term.group);
-  const hasMachines = state.data.sessions.some((s) => s.machine);
-  document.getElementById('officeLabel').textContent = hasGroups || hasMachines ? K('나누는 기준', 'Split by') : K('사무실', 'Office');
+  document.getElementById('officeLabel').textContent = hasGroups ? K('나누는 기준', 'Split by') : K('사무실', 'Office');
   const row = (v, label, n) => `<button class="${state.office === v ? 'on' : ''}" data-office="${esc(v)}" role="option" aria-selected="${state.office === v}">` +
     `<span class="lbl">${esc(label)}</span><small>${n}</small>${CHECK}</button>`;
   const by = (v, label) => `<button class="${state.officeBy === v ? 'on' : ''}" data-office-by="${v}" role="option" aria-selected="${state.officeBy === v}"><span class="lbl">${label}</span>${CHECK}</button>`;
-  const html = (hasGroups || hasMachines ? `${by('folder', K('📁 프로젝트 폴더로 나누기', '📁 By project folder'))}${hasGroups ? by('terminal', K('🪟 터미널 그룹(cmux · tmux · herdr)으로 나누기', '🪟 By terminal group (cmux · tmux · herdr)')) : ''}${hasMachines ? by('machine', K('💻 컴퓨터별로 나누기', '💻 By computer')) : ''}<div class="setting-label">${K('사무실', 'Office')}</div>` : '')
+  const html = (hasGroups ? `${by('folder', K('📁 프로젝트 폴더로 나누기', '📁 By project folder'))}${by('terminal', K('🪟 터미널 그룹(cmux · tmux · herdr)으로 나누기', '🪟 By terminal group (cmux · tmux · herdr)'))}<div class="setting-label">${K('사무실', 'Office')}</div>` : '')
     + row('', K('전체', 'All'), pool.length) + names.map((o) => row(o, o, count.get(o) || 0)).join('')
     + (count.get(OUTSIDE) ? row(OUTSIDE, outsideName(), count.get(OUTSIDE)) : '');
   const box = document.getElementById('officeList');
