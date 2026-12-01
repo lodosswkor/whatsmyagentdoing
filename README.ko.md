@@ -12,6 +12,44 @@
 
 ---
 
+## 빠르게 시작하기 (처음 쓰는 분)
+
+**1. 준비물 설치** (한 번만)
+- **Node.js**: https://nodejs.org 에서 LTS 버전을 받아 설치. 설치 확인은 터미널에서 `node --version` (v18 이상이면 OK, v22.13 이상 권장)
+- **git**: Mac 은 터미널에서 `git --version` 을 치면 설치 안내가 뜸. Windows 는 https://git-scm.com
+- (폰으로 볼 거라면) **Tailscale**: https://tailscale.com 에서 컴퓨터와 폰에 설치하고 같은 계정으로 로그인
+
+**2. 내려받기** (한 번만) — 터미널(Windows 는 PowerShell)에서
+
+```bash
+git clone -b lodossw-dev https://github.com/lodosswkor/whatsmyagentdoing
+```
+
+**3. 실행** — 쓸 때마다
+
+```bash
+cd whatsmyagentdoing
+node bin/cli.js
+```
+
+브라우저에 `http://localhost:4545` 이 열리면 끝입니다. 에이전트들이 사무실에 나타납니다.
+
+**4. 끄기**: 실행한 터미널에서 `Ctrl + C`, 또는 다른 터미널에서 `node bin/cli.js --stop`
+
+**5. 폰에서 보기** (선택)
+1. 브라우저에서 `http://localhost:4545/#settings` → **원격 접속 켜기**
+2. 폰(Tailscale 켠 상태)으로 QR 스캔
+3. 처음엔 "아직 들어올 수 없어요"가 뜸 → 컴퓨터의 상세설정 → **허용 기기**에서 **허용** → 폰에서 새로고침
+
+**6. 업데이트**: 상세설정 → **업데이트** → "지금 업데이트". (터미널로는 `git pull` 후 다시 실행)
+
+**자주 막히는 곳**
+- `Already running at …` : 이미 켜져 있다는 뜻. 그 주소를 열거나, 옵션을 바꾸려면 `node bin/cli.js --stop` 후 다시 실행
+- 에이전트가 안 보임 : 오래 전 세션은 숨겨짐. `node bin/cli.js --hours 240` 으로 최근 10일까지 보기
+- 터미널을 닫으면 꺼짐 : 계속 켜 두려면 `nohup node bin/cli.js --no-open > /dev/null 2>&1 &` (Mac·Linux)
+
+---
+
 ## 무엇이 달라졌나 (원본 대비)
 
 | 기능 | 설명 |

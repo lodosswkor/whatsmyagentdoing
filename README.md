@@ -12,6 +12,44 @@ A dashboard that shows what the AI coding agents on all your computers (Claude C
 
 ---
 
+## Quick start (first time)
+
+**1. Install** (once)
+- **Node.js**: the LTS version from https://nodejs.org. Check with `node --version` in a terminal (v18+ works, v22.13+ recommended)
+- **git**: on a Mac, typing `git --version` in Terminal offers to install it. Windows: https://git-scm.com
+- (To watch from your phone) **Tailscale**: https://tailscale.com on the computer and the phone, signed in to the same account
+
+**2. Download** (once) — in Terminal (PowerShell on Windows)
+
+```bash
+git clone -b lodossw-dev https://github.com/lodosswkor/whatsmyagentdoing
+```
+
+**3. Run** — every time
+
+```bash
+cd whatsmyagentdoing
+node bin/cli.js
+```
+
+Your browser opens `http://localhost:4545` and your agents show up in the office. That's it.
+
+**4. Stop**: `Ctrl + C` in that terminal, or `node bin/cli.js --stop` from another one
+
+**5. Watch from your phone** (optional)
+1. Open `http://localhost:4545/#settings` → **Turn on remote access**
+2. Scan the QR code with the phone (Tailscale on)
+3. It first says "Not allowed yet" → on the computer, All settings → **Allowed devices** → **Allow** → reload on the phone
+
+**6. Update**: All settings → **Updates** → "Update now" (or `git pull` in the folder, then run again)
+
+**If you get stuck**
+- `Already running at …`: it's already on. Open that address, or to change options run `node bin/cli.js --stop` and start again
+- No agents shown: older sessions are hidden. `node bin/cli.js --hours 240` shows the last 10 days
+- It stops when the terminal closes: keep it running with `nohup node bin/cli.js --no-open > /dev/null 2>&1 &` (Mac · Linux)
+
+---
+
 ## What's different from the original
 
 | Feature | |
