@@ -1,266 +1,199 @@
-<img src="assets/logo.svg" width="64" height="64" alt="">
+# whatsmyagentdoing — lodossw 포크
 
-# whatsmyagentdoing
+여러 컴퓨터에서 돌고 있는 AI 코딩 에이전트(Claude Code, Codex, OpenCode, Hermes, Gemini, Grok 등)가 **지금 무엇을 하고 있는지** 사무실 그림으로 보여 주는 대시보드입니다. 폰에서도 볼 수 있습니다.
 
-> **귀여운 오피스 버전:** 파스텔 2D 오피스와 직접 넣는 캐릭터 그림을 지원해요. 설치와 캐릭터 넣는 법은 [CHARACTERS.md](CHARACTERS.md), Windows는 [Windows 설치 가이드](desktop/windows/README.md)를 보세요.
+- 원본: [Charonyuu/whatsmyagentdoing](https://github.com/Charonyuu/whatsmyagentdoing) (MIT) → [millo0o 의 cute-office](https://github.com/millo0o/whatsmyagentdoing/tree/cute-office)(2D 파스텔 사무실, 직접 그린 캐릭터) → 이 포크
+- 이 포크의 작업 브랜치는 **`lodossw-dev`** 입니다. `main` 은 원본 사본으로 둡니다.
+- 원본 문서(영문, 원래 기능 전체 설명): [docs/README.upstream.md](docs/README.upstream.md)
 
-**A Claude Code / Codex skill: type `/myoffice` and see what every Claude Code, Codex, Gemini CLI, Antigravity CLI, Copilot CLI, OMP (oh-my-pi), Kimi Code, DeepSeek Harness, Grok Build, OpenCode and Hermes agent on your machine is doing — live, in a little office.**
+> **보기 전용입니다.** 에이전트에게 명령을 보내는 기능은 보안상 코드에서 주석 처리했습니다. 명령은 Claude Code Remote Control 로 오케스트레이터에게만 내리고, 이 대시보드는 일하는 모습을 보는 용도로 씁니다.
 
-**Website:** https://charonyuu.github.io/whatsmyagentdoing/
+---
 
-OMP support: [paths, profiles, Resume and limitations](docs/omp.md).
+## 무엇이 달라졌나 (원본 대비)
 
-![The 3D office: agents at their desks, off-duty ones wandering around](docs/office-3d.gif)
-
-| Medium (2D) | List |
+| 기능 | 설명 |
 |---|---|
-| ![2D office](docs/office-2d.gif) | ![List view](docs/list.gif) |
+| **프로젝트별 사무실** | 세션을 git 저장소(폴더) 기준으로 나눠 사무실 하나씩. cmux 워크스페이스·tmux 세션·herdr 워크스페이스, 컴퓨터 기준으로도 나눌 수 있음 |
+| **에이전트 이름** | `claude --agent store-fe-agent` 이름, cmux/tmux/herdr 탭 이름, 서브에이전트 종류로 표시. 재기동으로 같은 이름이 여럿이면 최근 하나만 |
+| **실행 중인 에이전트 찾기** | Claude 세션 목록(`~/.claude/sessions`), 프로세스 목록, cmux·tmux·herdr 로 어느 터미널에서 도는지 확인 |
+| **여러 컴퓨터 한 화면** | 다른 컴퓨터를 등록하면 그 에이전트까지 합쳐서 표시 |
+| **원격 보기 (읽기 전용)** | Tailscale 안에서만, 링크(토큰) + **허용한 내 기기**만 접속 |
+| **상세설정 페이지** | 원격 접속, 허용 기기, 다른 컴퓨터, 디자인 세트, 캐릭터, 업데이트를 한 페이지에서 |
+| **디자인 세트** | 2D(캐릭터 묶음) / 3D(Office, 카페, 성, 할로윈 묘지, 해적 만, 우주 정거장, 네온 오락실, 크리스마스 오두막) 중 선택 |
+| **캐릭터 관리** | 시트 이미지를 화면에서 올리고 지우기 |
+| **허브 모드** | 에이전트 없이 다른 컴퓨터만 모아 보는 상시 서버용 `--hub` |
+| **업데이트** | 원본이 아니라 이 포크의 브랜치를 보고 `git pull` |
+| **가벼운 대기** | 화면을 보는 사람이 없으면 확인 작업을 쉼 |
 
-<sub>Recorded with `--demo` (a made-up team), so no real sessions are shown.</sub>
+---
 
-## Install
+## 설치와 실행
 
-**Easiest: ask your agent.** Paste this into Claude Code or Codex:
-
-> Install the myoffice skill from https://github.com/Charonyuu/whatsmyagentdoing: clone it with `git clone --depth 1` into `~/.claude/skills/myoffice` (for Codex: `~/.codex/skills/myoffice`), check that `node --version` is 18 or newer, then tell me to start a new session and type /myoffice.
-
-Or do it yourself:
+Node.js **18 이상**(OpenCode·Hermes 세션까지 보려면 **22.13 이상**). `npm install` 은 필요 없습니다.
 
 ```bash
-# Claude Code
-git clone --depth 1 https://github.com/Charonyuu/whatsmyagentdoing ~/.claude/skills/myoffice
-
-# Codex
-git clone --depth 1 https://github.com/Charonyuu/whatsmyagentdoing ~/.codex/skills/myoffice
+git clone -b lodossw-dev https://github.com/lodosswkor/whatsmyagentdoing
+cd whatsmyagentdoing
+node bin/cli.js            # 브라우저에서 http://localhost:4545 이 열림
 ```
 
-Then type **`/myoffice`** (or just ask *"what are my agents doing?"*). The office opens in your browser. Update later with `git -C ~/.claude/skills/myoffice pull`.
-
-Needs Node.js 18+. Nothing to `npm install` — the repo runs as cloned. Prefer no skill? `node bin/cli.js` from a clone works too.
-
-It opens an isometric **office**. Agents that are working sit at cubicle desks: a thought bubble while thinking, typing with code scrolling on the monitor while a tool runs, standing up and waving when they need you. A handful of recently finished agents stay around off duty and wander: coffee and water in the pantry, the couch and beanbags, the bookshelf, the meeting-room whiteboard, the arcade cabinet, ping-pong and foosball (when two of them are free), the phone booth, or a nap at an empty desk. Everyone else has gone home. The windows follow your local time of day (and in Medium there's an office cat). Hover anyone to see what they're on.
-
-Two looks: **Medium** is a hand-drawn 2D canvas (zero dependencies). **High (3D)** renders the same office with real-time lighting and shadows using [Kenney](https://kenney.nl)'s CC0 *Mini Characters* (with their walk / sit / interact animations) and *Furniture Kit*; drag to rotate, scroll to zoom. The 3D bundle (three.js, ~180 KB gzipped) and models (~1.3 MB, meshopt-compressed) only load when you pick High.
-
-**Scenes (3D):** the office is built in; other scenes are small downloadable packs (Haunted Hollow, Pirate Cove, Café, Space Station and Castle are 100–230 KB each), fetched only when you pick one from the scene menu next to 2D/3D, run `--scene pirate`, or ask your agent for it. Packs are data only (a manifest plus Kenney CC0 models) and are checked against a pinned SHA-256 before they're installed into `~/.whatsmyagentdoing/scenes`.
-
-Each session updates in real time:
-
-| Status | Meaning |
+| 옵션 | 뜻 |
 |---|---|
-| 💭 Thinking | reasoning, or reading a tool result |
-| ⏳ Running | a tool call is in flight — shows which (`Bash: npm test`, `Edit app.ts`, `github · create_pr`) |
-| ✍️ Writing reply | started its answer, turn not finished yet |
-| 🟠 Waiting for you | asked you a question / needs approval |
-| ✅ Done | turn finished, with the last reply |
-| ■ Interrupted / ❗ Error / – Idle | |
+| `--hours <n>` | 최근 n 시간 안의 세션만 (기본 24). 며칠째 켜 둔 에이전트까지 보려면 `--hours 240` |
+| `--no-open` | 브라우저를 열지 않음 |
+| `--remote` | 원격 접속 켜기 (상세설정에서 켜도 되고, 켠 상태는 기억됨) |
+| `--hub` | 허브 모드 (아래 참고) |
+| `--private` | 프롬프트·답변·제목을 숨기고 상태만 |
+| `--stop` | 떠 있는 대시보드 끄기 |
+| `-p, --port <n>` | 포트 (기본 4545) |
 
-The UI speaks English, 繁體中文, 简体中文, 日本語, 한국어, Español, Français, Deutsch and Português. By default it uses the language you write your prompts in (falling back to your browser's); pick one from the language menu in the toolbar to override.
+이미 떠 있는 대시보드가 있으면 새 옵션이 적용되지 않습니다. `node bin/cli.js --stop` 후 다시 실행하세요.
 
-In the agent panel, sessions are grouped into **Needs you → Working → Finished**, with a live timer for the current turn, a copy button for the resume command (`claude --resume …` / `codex resume …` / `copilot --resume …`), optional browser notifications when an agent finishes, and a toolbar filter to show any mix of agents (or all of them), plus subagents and idle sessions. The tab title shows how many agents are working.
+**상세설정**: 오른쪽 위 설정 → **상세설정**, 또는 `http://localhost:4545/#settings`. 대시보드를 띄운 그 컴퓨터에서만 열립니다(폰·다른 컴퓨터에서는 안 보임).
 
-**Alerts:** when an agent needs you (a question, an approval or an error), the page can send a browser notification and, with **Settings → Sound**, play a short chime. A tool that runs for more than 10 minutes, or thinking that goes silent for 8, is flagged as *No progress*, so a hung command or a lost prompt doesn't cost you an hour.
+---
 
-**Today:** the Today panel adds up today's turns and tokens by agent and by project, from Claude Code and Codex usage records since local midnight. Each card also shows how full the model's context window is (amber from 60%, red from 85%). Very large logs are read head + tail, so their counts can be low.
+## 사무실과 이름
 
-**Layout:** the office fills the window, with the agents listed in a side panel grouped by Needs you → Working → Finished. Click an agent there, or a person in the office, to open its status, model, folder, usage, resume command and recent conversation — your messages, its replies and the tools it ran, read from the end of its own log (full text for Claude Code and Codex). The panel slides away with its arrow and comes back from the tab at the top right; on phones it starts folded away. With `--private` the conversation is never sent to the page.
+- 🏢 메뉴에서 사무실을 고르고, **나누는 기준**을 바꿀 수 있습니다.
+  - 📁 프로젝트 폴더 (기본): 세션 작업 폴더가 속한 git 저장소. 하위 폴더에서 실행해도 같은 사무실. `~/.claude-mem` 같은 숨김 폴더·홈 폴더 세션은 **기타**
+  - 🪟 터미널 그룹: cmux 워크스페이스 · tmux 세션 · herdr 워크스페이스
+  - 💻 컴퓨터: 여러 컴퓨터를 묶었을 때
+- 주소로 고정: `?office=eland-apps`, `?by=terminal&office=ELAND-APPS`
+- 이름은 이 순서로 정합니다: 직접 붙인 이름(✏️) → 터미널 탭 이름 → `--agent` 이름 → 서브에이전트 종류 → 대화 제목 → 폴더 이름
 
-**Agent badges:** in both 2D and 3D, each provider's logo identifies its agents beside their names, including subagents. The same icons appear in the legend, list cards and filters. Open **Settings → Agent badges** to hide the office markers and legend; your choice is saved. Icons are bundled locally, with initials as a fallback if an image cannot load. See [icon sources and attribution](assets/agents/README.md).
+### 지원 범위
 
-The toolbar keeps the view, 2D/3D and pop-out controls visible. Scene selection, agent filters, display options, notifications and language are grouped under **Settings**.
+| | 사무실·이름·실행 중 표시 |
+|---|---|
+| Claude Code, Codex, OpenCode, Hermes, Gemini, Grok (CLI) | ✅ macOS · Linux |
+| cmux / tmux | ✅ 탭·창 이름, 그룹 |
+| herdr | ✅ macOS · Linux · **Windows** (herdr 가 직접 알려 주는 정보만 사용) |
+| 일반 터미널 창, GUI 앱 | 상태·이름은 보이고 터미널 정보는 없음 |
 
-**Pop out:** browsers with the [Document Picture-in-Picture API](https://developer.chrome.com/docs/web-platform/document-picture-in-picture) can open the office or list in an interactive, always-on-top window. The compact list shows **Needs you** and **Working**. View, quality, scene, filters, language and badge settings stay in sync with the main tab when browser storage is available. Closing the pop-out restores the main view, and only the main tab sends notifications.
+---
 
-When Document PiP isn't available, **Pop out** in office view starts a local, view-only video preview of the 2D or 3D office. Use its video PiP button, or the browser's own video controls/context menu (such as Firefox's), to float it. Stop the preview when finished. No screen-sharing permission is needed and no video is uploaded. Background animation may run at a lower frame rate, depending on browser throttling; this fallback doesn't support list cards or clicking agents.
+## 원격 보기 (폰, iPad)
 
-Works with Claude Code (CLI, desktop, IDE), Codex (CLI, desktop, IDE), Gemini CLI, Antigravity CLI,
-Copilot CLI, OMP, Kimi Code, DeepSeek Harness (DSH), Grok Build, OpenCode and Hermes through their
-local session stores. (The Google Antigravity desktop app keeps its conversations in an undocumented binary
-store and isn't supported yet; its `agy` CLI is.)
+**읽기 전용**입니다. 다른 기기에서는 상태와 대화만 볼 수 있고, 이름 바꾸기·사무실에서 빼기도 막혀 있습니다.
 
-## Options
+1. 상세설정 → **원격 접속 켜기**
+2. 폰을 Tailscale 에 연결한 채로 **QR 을 스캔**
+3. 처음 들어온 기기는 "🔒 아직 들어올 수 없어요" 화면 → 상세설정 → **허용 기기**에서 그 기기 **허용**
+4. 폰에서 새로고침. 홈 화면에 추가하면 앱처럼 쓸 수 있음
 
-```
--p, --port <n>    Port (default 4545; next free one if taken)
---hours <n>       Sessions active in the last n hours (default 24)
---omp-dir <path>  OMP sessions root, or a directory passed to omp --session-dir
---no-open         Don't open the browser
---private         Hide prompts, replies and titles — status only (screen-share safe)
---json            Print one snapshot as JSON and exit
---demo            Show a made-up team instead of your sessions (screenshots, trying it out)
---stop            Stop a running dashboard (or say /myoffice stop)
---update          git pull the latest version and restart (or say /myoffice update)
---scenes          List 3D scenes, installed and downloadable
---scene <id>      Download a scene if needed and open the office in it
---install-hook    Optional: add a Claude Code hook so permission prompts show "Waiting for you"
---uninstall-hook  Remove that hook again
-```
+접속 방식
 
-Running it again while it's up just reopens the tab.
+- 기본: tailnet 주소로 바로 (`http://<이 컴퓨터>.<tailnet>.ts.net:4545`). 따로 설정할 것 없음
+- HTTPS 로 쓰려면: Tailscale 관리자 콘솔 **DNS → HTTPS Certificates → Enable** 후 `tailscale serve --bg 4545`. 그러면 링크가 `https://…ts.net` 로 바뀌고 tailnet 직접 접속은 닫힘
+- **Funnel(공개 인터넷)은 쓰지 마세요.**
 
-**Updates:** the page shows its version in the corner and an **Update** button when a newer one is out (it checks the `package.json` on this repo's main branch about every half hour; set `WMAD_NO_UPDATE_CHECK=1` to turn that off). The button — or `--update`, or `/myoffice update` — runs `git pull` in the install folder and restarts the dashboard.
+### 보안 구조
 
-## How it works
+| 관문 | 내용 |
+|---|---|
+| Tailscale | tailnet 기기만 연결 가능 |
+| 링크(토큰) | 없으면 401. 상세설정에서 **새 링크로 바꾸기**를 누르면 예전 링크는 모두 무효 |
+| 허용 기기 | `tailscale whois` 로 기기·계정 확인. 내 계정의 허용된 기기만 통과, 다른 계정은 항상 거부 |
+| 로컬 전용 | 링크 발급, 기기 허용, 컴퓨터 등록, 캐릭터·디자인 변경, 업데이트·종료는 이 컴퓨터(localhost)에서만 |
+| 보내기 없음 | 에이전트에게 입력하는 코드는 모두 주석 처리. 마지막으로 살아 있던 버전은 태그 `send-feature` |
 
-No hooks, no config, no API keys. Both tools already append every message and tool call to JSONL files as they work:
+링크는 열쇠입니다. 채팅·메신저에 붙여넣지 말고, 의심되면 새 링크로 바꾸거나 기기를 **차단**하세요.
 
-- Claude Code: `~/.claude/projects/<project>/<session>.jsonl` (+ `subagents/`)
-- Codex: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`. Date folders record when a chat started; discovery checks all dates and uses log modification times to find recently active chats, including months-old conversations. Inactive log contents are not read.
-- Gemini CLI: `~/.gemini/tmp/<project>/chats/session-*.jsonl` (project paths from `~/.gemini/projects.json`)
-- Antigravity CLI: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl`, with folders from `history.jsonl` and titles from `annotations/`. Override with `ANTIGRAVITY_HOME`. Subagents appear under their parent; Resume uses `agy --conversation`.
-- Copilot CLI: `~/.copilot/session-state/<session>/events.jsonl`
-- Kimi Code: `~/.kimi-code/sessions/<project>/<session>/agents/<agent>/wire.jsonl`, with names and folders from `state.json`
-- DSH: `~/.dsh/sessions/<project>/<session>/session[.vN].jsonl[.zstd]`; only the latest format in a session folder is read
-- Grok Build: `~/.grok/sessions/<project>/<session>/updates.jsonl`, with metadata from `summary.json`
-- OMP: `~/.omp/agent/sessions/<project>/*.jsonl`, plus named profiles. Override with `WMAD_OMP_SESSIONS_DIR` or `--omp-dir`. Details: [OMP](docs/omp.md).
-- OpenCode: `~/.local/share/opencode/opencode.db`, sessions and messages from its `session` / `message` / `part` tables. Override with `OPENCODE_DB`.
-- Hermes: `%LOCALAPPDATA%\hermes\state.db`, sessions and messages from its `sessions` / `messages` tables. Override with `HERMES_HOME`.
+---
 
-`whatsmyagentdoing` tails those files (read-only), turns the latest event into a status, and pushes it to the page over Server-Sent Events. Set `CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `GEMINI_CLI_HOME` if yours live elsewhere.
+## 여러 컴퓨터를 한 화면에
 
-Kimi Code, DSH and Grok Build use `KIMI_CODE_HOME`, `DSH_HOME` and `GROK_HOME`
-respectively to override their home directories. Each native session gets its
-own person; Kimi's separate agent wire files and explicitly identified DSH and
-Grok subagent sessions use the existing subagent filter. These clients use
-locally bundled Magpie icons in the existing badge positions, with initials
-as a loading fallback. Resume buttons use `kimi --session`,
-`dsh tui --resume` and `grok --resume`, respectively.
+모아 보는 쪽(메인)이 다른 컴퓨터의 상태를 가져옵니다.
 
-OpenCode and Hermes keep every session in one SQLite database instead of a log
-file per session, so they are read through Node's built-in `node:sqlite` (22.13
-and newer) rather than tailed. A Node without it simply leaves these two agents
-out. Both databases are opened read-only, and Resume buttons use
-`opencode --session` and `hermes --resume`.
+1. 각 컴퓨터: 이 포크를 실행하고 상세설정 → 원격 접속 켜기 → **링크 복사**
+2. 메인 컴퓨터: 상세설정 → **다른 컴퓨터**에 이름과 링크 추가
+3. 각 컴퓨터의 상세설정 → 허용 기기에 **메인 컴퓨터가 '허용 대기'로 뜨면 허용**
+4. 🏢 메뉴 → 💻 컴퓨터별로 나누기. 폰은 메인 컴퓨터 링크 하나만 열면 됨
 
-The office legend follows the current sessions and client/subagent filters:
-clients appear when present and disappear when no matching sessions remain.
+- 서로 등록해도 중복되지 않습니다(상대가 합쳐 둔 것은 다시 가져오지 않음).
+- 꺼진 컴퓨터는 1분 뒤 화면에서 빠지고 상세설정에 🔴 로 표시됩니다.
+- 등록한 링크는 `~/.whatsmyagentdoing/machines.json`(권한 600)에만 저장됩니다.
 
-Kimi's `turn.ended` / `agent.turn.ended`, DSH's `turn/end` and Grok's
-`turn_completed` drive completed, interrupted and failed states. Individual
-model calls, finished tools and background subtasks never mark the main turn
-Done. Kimi interaction requests and DSH approval requests show Waiting for you.
-Grok's persisted tool Pending state does not prove an approval wait, so it
-remains Running. A reply without a terminal turn event eventually becomes
-Idle, never Done merely from a timeout.
+### 허브 모드 (`--hub`)
 
-Kimi and Grok logs are replayed in full on discovery, in bounded read blocks,
-then tailed incrementally. Skipping the middle would lose pending tools and
-approvals. Incomplete lines and UTF-8 characters wait for the next append.
-
-DSH's compressed logs use Node's built-in zstd decoder after a one-time
-concatenated-frame check, otherwise the existing `zstd` executable on PATH.
-Nothing is installed automatically. Compressed DSH logs cannot be read without either decoder;
-the dashboard warns and other clients continue. DSH replays changed logs
-whole, at most every 5 seconds, bounded to 32 MB of decoded data. Kimi Code and Grok Build
-logs up to 32 MB are replayed whole on discovery; larger ones are read head + tail. An incomplete compressed write
-preserves the last readable snapshot and is retried. Large unsupported logs
-are reported rather than truncated into a misleading status.
-
-### Magpie (optional)
-
-To include sessions observed by a local Magpie gateway, set `WMAD_MAGPIE_URL`
-to its web management origin (for example, `http://127.0.0.1:3430`) and
-`WMAD_MAGPIE_KEY` to its web sign-in key, then start the dashboard normally.
-The key is the `k` value in Magpie's sign-in link (or its configured
-`MAGPIE_WEB_KEY`), not a model-provider API key. Supply it through your local
-environment; do not put it in a command-line argument, saved URL, or repository
-file. Loopback origins and IP addresses assigned to this computer (including
-its Tailscale interface) are accepted; arbitrary remote hosts are not.
-The server uses Magpie's sign-in exchange to obtain the cookie name instead
-of guessing it from the URL port. Docker's published port can therefore differ
-from Magpie's internal port. No container access or Magpie changes are needed.
-
-For multiple local Magpie instances, set `WMAD_MAGPIE_SOURCES` to a JSON array
-of `{"url":"http://127.0.0.1:3430","key":"<web-sign-in-key>"}` objects, one per
-instance with its own URL and key. This replaces the single-source variables.
-Keep this JSON in your local process environment, not in the repository.
-Each instance is polled and authenticated independently; one failed instance
-does not stop the others.
-
-The server polls `GET /api/sessions` and `GET /api/gateway/trace` every five
-seconds per instance. Each `(agent, session ID)` is one person, even when two
-gateways observe it; models, accounts and individual requests never become
-extra people. Magpie's session list already combines its native records and
-gateway records. Across instances, native metadata takes precedence, with the
-newest record breaking ties, while an in-flight request from either healthy
-instance means Thinking. Explicit subagent and parent-session metadata is
-preserved. A session also found in local logs keeps its native status,
-previews and resume command. Magpie only fills missing metadata and parent
-relationships; it never overwrites the local tracker.
-
-For gateway-only sessions, an unfinished foreground model request means
-**Thinking**. Between requests the state is **Idle**, not **Done**: a request
-ending does not prove the agent finished its turn or task. Title, guardian and
-compaction helper requests are ignored. Magpie's current web API does not
-expose tool execution, approval waits or reliable turn-completion events;
-native logs are needed for those states. The transcript API is not polled
-because its conversation blocks do not establish those lifecycle events.
-Gateway-only sessions do not offer a local resume command. Other clients keep
-their own names and get filters in Settings, using the existing office and
-list views. Idle visibility and off-duty limits remain unchanged.
-
-`--hours`, `--private` and `--json` also apply to Magpie. Failed polls print a
-credential-free warning identifying the source, clear that source's observed
-activity and retry; other sources and local logs continue normally. `--json`
-waits for one poll from each source and exits with an error if any fails.
-The web keys and sign-in cookies stay on the server and are never sent to the
-dashboard's browser.
-
-**Privacy:** nothing leaves your machine. The server binds to `127.0.0.1` only and rejects requests that aren't addressed to localhost. No runtime dependencies — read `src/` in five minutes. (`web/office3d.js` is the 3D source; `npm run build` bundles it with three.js into `public/office3d.js`.)
-
-## Limits
-
-- Logs are written per finished block, not per token, so "Writing reply" means a reply block has landed and the turn isn't over — not a live keystroke stream.
-- Claude Code doesn't log permission prompts, so a tool waiting on your approval shows as "Running" until you answer (Codex and Gemini CLI do log it, so those show "Waiting for you"). Run `node bin/cli.js --install-hook` once to add an optional Notification hook to your Claude Code settings: on a permission or question prompt it writes a small marker to `~/.whatsmyagentdoing/waiting`, and the session shows "Waiting for you" until its log moves on. New Claude Code sessions pick it up; `--uninstall-hook` removes it. If you switch Node versions, run `--install-hook` again.
-- Gemini CLI writes its thoughts together with the reply, so between your prompt and its first tool call or reply it simply shows "Thinking".
-- OpenCode and Hermes keep their sessions in SQLite, which is read through Node's built-in `node:sqlite` (Node.js 22.13 and newer). On an older Node those two agents are skipped — the rest of the dashboard is unaffected — and the CLI prints a line saying so at startup.
-- The log formats aren't public APIs. If an update changes them, statuses may degrade — please open an issue.
-
-## Development checks
-
-`npm run test:watcher` runs isolated filesystem regression checks for session discovery, resumed old chats, the hours window, unreadable paths and large logs. It requires Node.js 18+ and never reads your real agent history.
-
-`npm run test:magpie` checks the optional adapter against a local fake Magpie,
-including request/turn distinctions, cross-instance deduplication, independent
-authentication, Docker port mapping, local interface URLs, privacy and failures.
-
-`npm run test:clients` checks isolated Kimi Code, DSH and Grok histories,
-including concurrent tools, approvals, explicit turn endings, metadata
-changes, forks, subagents and DSH compressed-log recovery. Compressed checks
-need either Node's zstd support or the `zstd` executable.
-
-`npm run test:copilot` checks Copilot CLI parsing and discovery. `npm run test:antigravity` checks Antigravity CLI
-parsing, subagents and discovery. `npm run test:hook` checks the optional
-approval hook (marker files, settings install and removal, path validation) and the usage counts behind
-the Today panel and context bars.
-
-Browser development checks require Node.js 20+ (the dashboard itself still runs on Node.js 18+). Run `npm install`, then `npm run build` to rebuild the committed 3D bundle. With Google Chrome installed, `npm run test:ui` runs the browser regression checks against a temporary local server and made-up sessions. Use `WMAD_HEADED=1 npm run test:ui` to see the test windows, or set `WMAD_SCREENSHOTS` to an output folder to save screenshots. The checks cover logo rendering, compact views, settings synchronization, notifications, PiP recovery, video-stream cleanup and responsive settings in light and dark themes. They use Chrome; Firefox and Safari's native video controls still need manual testing.
-
-## License
-
-MIT. 3D models in `assets/kenney/` are by [Kenney](https://kenney.nl), released under CC0 (see the license files there).
-
-## Offices, agent names, phone access (this fork)
+에이전트를 돌리지 않는 **상시 켜 둘 기기**(리눅스 서버, 미니 PC)를 모아 보기 전용으로 쓸 때만 필요합니다. Mac 몇 대라면 주로 쓰는 Mac 에 나머지를 등록하면 충분합니다.
 
 ```bash
-node bin/cli.js --remote --no-open   # then: tailscale serve --bg 4545
+node bin/cli.js --hub --no-open
 ```
 
-- **Offices.** One office per project folder (the git repository a session runs in) by default; pick an office from the 🏢 menu or pin one with `?office=<name>`. With cmux or tmux you can split by cmux workspace / tmux session instead (`?by=terminal`).
-- **Agent names.** A session is named after its `claude --agent` name, its cmux tab or tmux window, or a subagent's type. When an agent was restarted, only its newest session stays in the office.
-- **What is running where**, with no particular terminal required:
-  - Claude Code's own registry (`~/.claude/sessions/*.json`, never the `.key` files) for live Claude sessions and their agent names;
-  - the process list for running Claude, Codex, OpenCode, Hermes, Gemini and Grok CLIs: their terminal, folder and any session id on the command line. Without an id, a process belongs to the newest session of that agent in its folder, and only when it is the only such process there;
-  - cmux (hook records, tabs), tmux (panes) and [herdr](https://herdr.dev) (panes, from its own API — so it also works on Windows) when present.
-- **Sending messages to agents is switched off** (security: one leaked link should never be able to type into an agent). The code is commented out; the last version with it is tagged `send-feature`. `--allow-send` is still accepted but does nothing.
-- **Remote access (Settings → 원격 접속, on this Mac only).** Turn it on there (or start with `--remote`; the choice is remembered), run `tailscale serve --bg 4545` once, then scan a QR code on your phone. Remote access is **read-only**: other devices can look at agents and conversations, nothing else (no renaming or hiding either; the server refuses them). "새 링크로 바꾸기" rotates a link and cuts off every device on the old one. Opening a link once sets a cookie and drops the token from the address bar. Requests from this machine to localhost need nothing, as before.
-- **Allowed devices (상세설정 → 원격 접속 → 허용 기기).** The link alone is not enough: the viewer must be a Tailscale device you approved. Tailscale says which device and account is connecting (`tailscale whois`); a new device of your own account shows up as pending until you press 허용, devices of other accounts are always refused, and anything not on Tailscale is refused. Kept in `~/.whatsmyagentdoing/devices.json`. When one computer gathers others, approve the gathering computer's device on each of them.
-- **Several computers in one office (Settings → 다른 컴퓨터).** Run this fork with remote access on each computer, copy a link from one computer's Settings → 원격 접속, and add it on another. Its agents join this page (split offices by computer from the 🏢 menu); conversations are fetched from the computer the agent runs on. Links are kept in `~/.whatsmyagentdoing/machines.json` (mode 600) and never sent to the page.
-- **Design sets (Settings → 디자인 세트, this computer only).** One choice sets the look: 2D sets (the pastel office with a named group of your character sheets, or the built-in characters) or 3D sets (Office 3D, plus Café, Castle, Haunted Hollow, Pirate Cove and Space Station, downloaded from there). Your own characters only appear in 2D. A computer that never picks one (e.g. a hub) stays on 2D with every registered character.
-- **Characters from Settings → 캐릭터 (this computer only).** Upload a direction sheet and a walk sheet (PNG, JPG or WebP; see CHARACTERS.md for the layout), say how many characters are on it, and it is added to `assets/chars/chars.json`. Remove sets or switch back to the built-in characters there too; reload the page to see the change.
-- **Hub mode (`--hub`).** For a computer that runs no agents and only gathers the others (e.g. an always-on Linux box): it reads no agent logs of its own, turns remote access on, and splits offices by computer. Add the computers in Settings → 다른 컴퓨터; a design set is optional.
-- **상세설정 page.** Settings → 상세설정 (or `/#settings`) opens one full page with remote access, other computers, design sets, characters and updates. Only on the computer running the dashboard.
-- **Updates follow your fork.** A clone whose branch tracks a remote branch (e.g. `lodosswkor/whatsmyagentdoing` `lodossw-dev`) checks that branch for new commits and updates with `git pull --ff-only` from it, not from the original repository.
-- **Light when nobody is looking.** The terminal, process and computer pollers run only while a page (or another computer) is watching.
-- `--host <addr>` listens beyond loopback (e.g. your Tailscale IP) and always turns `--remote` on.
-- Shutdown, update, scene install and pop-out stay local-only.
+- 자기 에이전트 로그를 읽지 않고, 대기 중 기본 캐릭터도 만들지 않음
+- 원격 접속 자동으로 켜짐, 사무실은 컴퓨터별
+- 화면 없는 서버라면 `ssh -L 4545:localhost:4545 <서버>` 로 내 PC 브라우저에서 상세설정을 엶
+
+---
+
+## 디자인 세트와 캐릭터
+
+상세설정 → **디자인 세트**에서 하나를 고르면 바로 바뀝니다. 고른 값은 컴퓨터마다 저장되고(`~/.whatsmyagentdoing/design.json`), 폰에서도 같은 모양으로 보입니다.
+
+- **2D**: 파스텔 2D 사무실 + 캐릭터 묶음(캐릭터를 올릴 때 붙인 **세트 이름**별) 또는 기본 캐릭터
+- **3D**: Office 3D, 그리고 화면에서 받는 테마 7종 (카페, 성, 할로윈 묘지, 해적 만, 우주 정거장, 네온 오락실, 크리스마스 오두막)
+- 직접 올린 캐릭터는 **2D 에서만** 나옵니다.
+- 고르지 않으면 2D + 등록한 캐릭터 전부 (허브는 고를 필요 없음)
+
+상세설정 → **캐릭터**: 방향 시트(정면·왼쪽·오른쪽·뒷모습 4칸)와 걷기 시트(왼쪽으로 걷는 4프레임), 캐릭터 수(줄 수), 세트 이름을 넣고 추가합니다. PNG·JPG·WebP 만 받습니다. 시트 형식과 이미지 생성 프롬프트는 [CHARACTERS.md](CHARACTERS.md).
+
+`assets/chars/` 는 git 에 올라가지 않습니다. **남의 캐릭터 그림은 개인적으로만** 쓰세요.
+
+---
+
+## 업데이트
+
+상세설정 → **업데이트**. 이 폴더가 따라가는 원격 브랜치(`origin/lodossw-dev`)에 새 커밋이 있으면 알려 주고, 버튼으로 `git pull --ff-only` 후 서버를 다시 시작합니다. 원작자 버전과는 비교하지 않습니다.
+
+예전에 `cute-office` 로 받은 곳은 한 번 전환하세요.
+
+```bash
+git fetch origin && git checkout -b lodossw-dev --track origin/lodossw-dev
+```
+
+원작자 새 버전(테마 등)은 `main` 에서 GitHub "Sync fork" 로 받은 뒤 필요한 것만 `lodossw-dev` 로 가져옵니다.
+
+---
+
+## 저장 위치 (`~/.whatsmyagentdoing/`)
+
+| 파일 | 내용 |
+|---|---|
+| `remote-token`, `remote-token-read` | 원격 링크 토큰 (600) |
+| `remote-on` | 원격 접속 켬 상태 |
+| `devices.json` | 허용 기기 목록 (600) |
+| `machines.json` | 등록한 다른 컴퓨터와 링크 (600) |
+| `design.json` | 고른 디자인 세트 |
+| `scenes/` | 받은 3D 테마 |
+
+---
+
+## 개발
+
+```bash
+npm run test:server      # 원격·읽기 전용·로컬 전용·중계 경로
+npm run test:terminals   # Claude 세션 목록, 프로세스 목록, cmux, tmux(실제 서버), herdr(실제 서버)
+npm run test:machines    # 여러 컴퓨터 합치기
+npm run test:devices     # 허용 기기
+npm run test:chars       # 캐릭터 업로드
+npm run test:watcher     # 원본 로그 감시 (OMP 항목 1건은 원래부터 실패)
+```
+
+tmux·herdr 테스트는 설치돼 있을 때만 돌고, 각자 별도 소켓·세션을 띄워 실제 사용 중인 것은 건드리지 않습니다.
+
+---
+
+## 한계
+
+- 로그는 블록 단위로 기록돼서 "답변 작성 중"은 실시간 타이핑이 아닙니다.
+- 실행 중인 에이전트와 세션을 잇는 것은 실행 인자의 세션 ID, 없으면 "그 폴더의 그 에이전트 최신 세션"입니다. 같은 폴더에서 같은 에이전트를 두 개 돌리면 구분하지 못해 연결하지 않습니다.
+- 프로세스 목록은 macOS·Linux 만. Windows 는 herdr 안에서 돌릴 때만 터미널 정보가 잡힙니다.
+- 로그 형식은 공개 API 가 아니라서 각 에이전트 업데이트로 바뀔 수 있습니다.
+
+## 라이선스
+
+MIT. 원저작권 Copyright (c) 2026 cheoyu ([LICENSE](LICENSE)). 3D 모델은 [Kenney](https://kenney.nl) CC0.
